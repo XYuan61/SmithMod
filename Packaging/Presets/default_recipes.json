@@ -1,0 +1,195 @@
+{
+  "SchemaVersion": 2,
+  "Recipes": [
+    {
+      "RecipeId": "PRESET_e4c3f2b5df894e989fec97f619bf00a9",
+      "RecipeName": "断江v2",
+      "WeaponTemplateId": "TwoHandedSword",
+      "WeaponName": "打造双手剑",
+      "Pieces": [
+        {
+          "PieceType": 0,
+          "PieceId": "aserai_blade_11",
+          "Scale": 110
+        },
+        {
+          "PieceType": 1,
+          "PieceId": "vlandian_guard_3",
+          "Scale": 100
+        },
+        {
+          "PieceType": 2,
+          "PieceId": "aserai_grip_13",
+          "Scale": 100
+        },
+        {
+          "PieceType": 3,
+          "PieceId": "battania_pommel_9",
+          "Scale": 90
+        }
+      ],
+      "BladePieceId": null,
+      "GuardPieceId": null,
+      "HandlePieceId": null,
+      "PommelPieceId": null,
+      "BladeSize": 0,
+      "GuardSize": 0,
+      "HandleSize": 0,
+      "PommelSize": 0,
+      "CreateTimestamp": 1784478150,
+      "SchemaVersion": 2
+    },
+    {
+      "RecipeId": "PRESET_183df3e2b2ac4d35a10085382c961f20",
+      "RecipeName": "雄狮之心v2",
+      "WeaponTemplateId": "OneHandedSword",
+      "WeaponName": "雄狮之心",
+      "Pieces": [
+        {
+          "PieceType": 0,
+          "PieceId": "battania_noble_blade_1",
+          "Scale": 110
+        },
+        {
+          "PieceType": 1,
+          "PieceId": "aserai_noble_guard_3",
+          "Scale": 100
+        },
+        {
+          "PieceType": 2,
+          "PieceId": "empire_noble_grip_3",
+          "Scale": 100
+        },
+        {
+          "PieceType": 3,
+          "PieceId": "vlandian_noble_pommel_4",
+          "Scale": 100
+        }
+      ],
+      "BladePieceId": null,
+      "GuardPieceId": null,
+      "HandlePieceId": null,
+      "PommelPieceId": null,
+      "BladeSize": 0,
+      "GuardSize": 0,
+      "HandleSize": 0,
+      "PommelSize": 0,
+      "CreateTimestamp": 1784478099,
+      "SchemaVersion": 2
+    },
+    {
+      "RecipeId": "PRESET_873a9b2d2bff4f30ace3697478e01f3c",
+      "RecipeName": "追魂v2",
+      "WeaponTemplateId": "Javelin",
+      "WeaponName": "打造标枪",
+      "Pieces": [
+        {
+          "PieceType": 0,
+          "PieceId": "spear_blade_27",
+          "Scale": 110
+        },
+        {
+          "PieceType": 1,
+          "PieceId": "spear_guard_7",
+          "Scale": 110
+        },
+        {
+          "PieceType": 2,
+          "PieceId": "spear_handle_11",
+          "Scale": 110
+        },
+        {
+          "PieceType": 3,
+          "PieceId": "spear_pommel_12",
+          "Scale": 110
+        }
+      ],
+      "BladePieceId": null,
+      "GuardPieceId": null,
+      "HandlePieceId": null,
+      "PommelPieceId": null,
+      "BladeSize": 0,
+      "GuardSize": 0,
+      "HandleSize": 0,
+      "PommelSize": 0,
+      "CreateTimestamp": 1784478076,
+      "SchemaVersion": 2
+    },
+    {
+      "RecipeId": "PRESET_1f0528d6e380462aab0eb26ad476397c",
+      "RecipeName": "游龙v2",
+      "WeaponTemplateId": "TwoHandedPolearm",
+      "WeaponName": "打造双手长杆",
+      "Pieces": [
+        {
+          "PieceType": 0,
+          "PieceId": "spear_blade_7",
+          "Scale": 110
+        },
+        {
+          "PieceType": 1,
+          "PieceId": "spear_guard_4",
+          "Scale": 110
+        },
+        {
+          "PieceType": 2,
+          "PieceId": "spear_handle_8",
+          "Scale": 94
+        },
+        {
+          "PieceType": 3,
+          "PieceId": "spear_pommel_13",
+          "Scale": 90
+        }
+      ],
+      "BladePieceId": null,
+      "GuardPieceId": null,
+      "HandlePieceId": null,
+      "PommelPieceId": null,
+      "BladeSize": 0,
+      "GuardSize": 0,
+      "HandleSize": 0,
+      "PommelSize": 0,
+      "CreateTimestamp": 1784478038,
+      "SchemaVersion": 2
+    },
+    {
+      "RecipeId": "PRESET_6bfdb3604737405d817b454862a23039",
+      "RecipeName": "偃月刀v2",
+      "WeaponTemplateId": "TwoHandedPolearm",
+      "WeaponName": "打造双手长杆",
+      "Pieces": [
+        {
+          "PieceType": 0,
+          "PieceId": "spear_blade_24",
+          "Scale": 110
+        },
+        {
+          "PieceType": 1,
+          "PieceId": "spear_guard_4",
+          "Scale": 110
+        },
+        {
+          "PieceType": 2,
+          "PieceId": "spear_handle_8",
+          "Scale": 110
+        },
+        {
+          "PieceType": 3,
+          "PieceId": "spear_pommel_12",
+          "Scale": 110
+        }
+      ],
+      "BladePieceId": null,
+      "GuardPieceId": null,
+      "HandlePieceId": null,
+      "PommelPieceId": null,
+      "BladeSize": 0,
+      "GuardSize": 0,
+      "HandleSize": 0,
+      "PommelSize": 0,
+      "CreateTimestamp": 1784477968,
+      "SchemaVersion": 2
+    }
+  ]
+}

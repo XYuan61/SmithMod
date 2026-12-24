@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Widget
+    WidthSizePolicy="Fixed"
+    HeightSizePolicy="CoverChildren"
+    Brush="Tooltip.Frame"
+    Padding="8,6"
+    MinWidth="60"
+    IsVisible="@IsInCraftingMode">
+	<Children>
+		<TextWidget
+			Text="锻造"
+			Brush="Tooltip.Text"
+			VerticalAlignment="Center"
+			HorizontalAlignment="Center" />
+	</Children>
+</Widget>

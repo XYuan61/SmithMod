@@ -1,0 +1,51 @@
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmithMod_v1.3.15", "Projects\SmithMod_v1.3.15.csproj", "{C33B9A3E-451F-432C-B5EC-2F83142D0F1C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmithMod_v1.5.7", "Projects\SmithMod_v1.5.7.csproj", "{A193DD01-A7BD-491D-ADC2-032EF244121C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmithMod_v1.4.5", "Projects\SmithMod_v1.4.5.csproj", "{AFE8844B-5039-42CB-B1E9-7FD98A04D0DD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmithMod_v1.4.6", "Projects\SmithMod_v1.4.6.csproj", "{90EDEE22-C0B6-435D-B044-B17670480FB4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmithMod_v1.4.7", "Projects\SmithMod_v1.4.7.csproj", "{28C38F83-0642-4C6B-A979-DB5CE6C28A8D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmithMod_v1.4.8", "Projects\SmithMod_v1.4.8.csproj", "{E16A6D5D-A69A-41B6-9A5B-E0BF95971A43}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C33B9A3E-451F-432C-B5EC-2F83142D0F1C}.Debug|x64.ActiveCfg = Debug|x64
+		{C33B9A3E-451F-432C-B5EC-2F83142D0F1C}.Debug|x64.Build.0 = Debug|x64
+		{C33B9A3E-451F-432C-B5EC-2F83142D0F1C}.Release|x64.ActiveCfg = Release|x64
+		{C33B9A3E-451F-432C-B5EC-2F83142D0F1C}.Release|x64.Build.0 = Release|x64
+		{AFE8844B-5039-42CB-B1E9-7FD98A04D0DD}.Debug|x64.ActiveCfg = Debug|x64
+		{AFE8844B-5039-42CB-B1E9-7FD98A04D0DD}.Debug|x64.Build.0 = Debug|x64
+		{AFE8844B-5039-42CB-B1E9-7FD98A04D0DD}.Release|x64.ActiveCfg = Release|x64
+		{AFE8844B-5039-42CB-B1E9-7FD98A04D0DD}.Release|x64.Build.0 = Release|x64
+		{90EDEE22-C0B6-435D-B044-B17670480FB4}.Debug|x64.ActiveCfg = Debug|x64
+		{90EDEE22-C0B6-435D-B044-B17670480FB4}.Debug|x64.Build.0 = Debug|x64
+		{90EDEE22-C0B6-435D-B044-B17670480FB4}.Release|x64.ActiveCfg = Release|x64
+		{90EDEE22-C0B6-435D-B044-B17670480FB4}.Release|x64.Build.0 = Release|x64
+		{28C38F83-0642-4C6B-A979-DB5CE6C28A8D}.Debug|x64.ActiveCfg = Debug|x64
+		{28C38F83-0642-4C6B-A979-DB5CE6C28A8D}.Debug|x64.Build.0 = Debug|x64
+		{28C38F83-0642-4C6B-A979-DB5CE6C28A8D}.Release|x64.ActiveCfg = Release|x64
+		{28C38F83-0642-4C6B-A979-DB5CE6C28A8D}.Release|x64.Build.0 = Release|x64
+		{E16A6D5D-A69A-41B6-9A5B-E0BF95971A43}.Debug|x64.ActiveCfg = Debug|x64
+		{E16A6D5D-A69A-41B6-9A5B-E0BF95971A43}.Debug|x64.Build.0 = Debug|x64
+		{E16A6D5D-A69A-41B6-9A5B-E0BF95971A43}.Release|x64.ActiveCfg = Release|x64
+		{E16A6D5D-A69A-41B6-9A5B-E0BF95971A43}.Release|x64.Build.0 = Release|x64
+		{A193DD01-A7BD-491D-ADC2-032EF244121C}.Debug|x64.ActiveCfg = Debug|x64
+		{A193DD01-A7BD-491D-ADC2-032EF244121C}.Debug|x64.Build.0 = Debug|x64
+		{A193DD01-A7BD-491D-ADC2-032EF244121C}.Release|x64.ActiveCfg = Release|x64
+		{A193DD01-A7BD-491D-ADC2-032EF244121C}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

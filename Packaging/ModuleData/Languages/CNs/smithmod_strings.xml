@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<base xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" type="string">
+  <tags>
+    <tag language="简体中文" />
+  </tags>
+  <strings>
+    <!-- SmithMod 界面文本（MCM 面板项名 / 悬停提示 / 组名）。
+         代码里的原文是英文（"{=id}English"），本文件提供简体中文翻译。
+         键名必须与 Source\SmithModSettings.cs 的 {=str_smithmod_*} 逐字一致。 -->
+    <string id="str_smithmod_EnableRecastModule" text="重铸功能" />
+    <string id="str_smithmod_EnableRecastModule_hint" text="关闭后铁匠铺顶部的「重铸」标签页与其面板不再出现；已经重铸过的装备不受影响。修改后需要重启游戏生效" />
+    <string id="str_smithmod_EnableEquipmentCraftModule" text="装备制作功能" />
+    <string id="str_smithmod_EnableEquipmentCraftModule_hint" text="关闭后铁匠铺顶部的「装备制作」标签页、装备列表、材料栏、难度柱与 3D 台面预览都不再出现；已经制作出的装备不受影响。修改后需要重启游戏生效" />
+    <string id="str_smithmod_EnableBatchSmelting" text="批量熔炼数量面板" />
+    <string id="str_smithmod_EnableBatchSmelting_hint" text="开启后点击熔炼按钮弹出数量选择面板，可一次性熔炼多个选中物品；关闭后点击直接执行单次熔炼。开启此选项会自动关闭快捷键开关。" />
+    <string id="str_smithmod_EnableBatchRefining" text="批量精炼数量面板" />
+    <string id="str_smithmod_EnableBatchRefining_hint" text="开启后点击精炼按钮弹出数量选择面板，可一次性执行多次精炼操作；关闭后点击直接执行单次精炼。开启此选项会自动关闭快捷键开关。" />
+    <string id="str_smithmod_EnableBulkForging" text="批量锻造数量面板" />
+    <string id="str_smithmod_EnableBulkForging_hint" text="开启后点击锻造按钮弹出数量选择面板，可一次性锻造多把相同武器；关闭后点击直接执行单次锻造。开启此选项会自动关闭快捷键开关。" />
+    <string id="str_smithmod_EnableBatchShortcut" text="批量操作快捷键" />
+    <string id="str_smithmod_EnableBatchShortcut_hint" text="开启后按住Shift点击主按钮执行指定次数操作，按住Ctrl点击执行最大数量操作（受体力和材料约束）。开启此选项会自动关闭上方三个数量面板开关。" />
+    <string id="str_smithmod_ShortcutShiftCount" text="Shift单次执行次数" />
+    <string id="str_smithmod_ShortcutShiftCount_hint" text="按住Shift点击主按钮时执行的操作次数，范围1-50，默认10次" />
+    <string id="str_smithmod_BatchSmeltByType" text="按种类批量熔炼" />
+    <string id="str_smithmod_BatchSmeltByType_hint" text="开启时批量熔炼只熔当前选中的那一类，熔完或换种类即停；关闭时跨种类按列表顺序连续熔炼，默认关闭" />
+    <string id="str_smithmod_EnableQualityProbabilityTooltip" text="启用锻造品质概率提示" />
+    <string id="str_smithmod_EnableQualityProbabilityTooltip_hint" text="锻造按钮悬停时显示当前武器设计各品质的真实锻造概率" />
+    <string id="str_smithmod_StackSameCraftedWeapons" text="相同锻造武器自动堆叠" />
+    <string id="str_smithmod_StackSameCraftedWeapons_hint" text="相同名称、品质、配件的锻造武器自动堆叠，节省背包空间" />
+    <string id="str_smithmod_ShowWeaponValueStat" text="设计界面显示武器价值条" />
+    <string id="str_smithmod_ShowWeaponValueStat_hint" text="在锻造设计界面显示当前设计的成品基础价值，随配件和尺寸实时更新" />
+    <string id="str_smithmod_ShowPlayerGoldInRecast" text="重铸/制作界面显示金额" />
+    <string id="str_smithmod_ShowPlayerGoldInRecast_hint" text="开启后在重铸和装备制作界面的主按钮上方显示玩家当前金币数量，默认开启" />
+    <string id="str_smithmod_EnableAutoCompleteOrder" text="自动完成订单" />
+    <string id="str_smithmod_EnableAutoCompleteOrder_hint" text="订单模式下显示「自动完成订单」按钮，自动选配满足订单要求的武器配件" />
+    <string id="str_smithmod_AutoOrderAllowLockedParts" text="自动订单允许未解锁配件" />
+    <string id="str_smithmod_AutoOrderAllowLockedParts_hint" text="开启时已解锁配件无法满足订单会使用含未解锁配件的组合；关闭时仅使用已解锁配件，无法满足则选择最接近的组合" />
+    <string id="str_smithmod_OrderFullCombinationSweep" text="订单全量组合遍历（含配件缩放）" />
+    <string id="str_smithmod_OrderFullCombinationSweep_hint" text="开启后自动完成订单会把每个配件的缩放 0.9 / 1.0 / 1.1 也一并遍历，更容易找到总等级更低、恰好满足订单的组合；耗时约为原来的 3 的槽位数次方倍。关闭时只按 100% 缩放遍历（与旧行为完全一致）" />
+    <string id="str_smithmod_EnableSmeltingYieldTooltip" text="商店显示熔炼产物" />
+    <string id="str_smithmod_EnableSmeltingYieldTooltip_hint" text="在商店和背包中悬停锻造武器时显示熔炼可获得的材料" />
+    <string id="str_smithmod_EnableCraftedQualityName" text="锻造武器品质名" />
+    <string id="str_smithmod_EnableCraftedQualityName_hint" text="开启时锻造武器命名自动添加品质前缀（如\&quot;精良的\&quot;），关闭时只显示配方名" />
+    <string id="str_smithmod_EnableItemRename" text="物品重命名按钮" />
+    <string id="str_smithmod_EnableItemRename_hint" text="开启时物品栏/装备界面点选物品后，按钮区会多一个「重命名」（仅对你自己锻造的武器生效，改完会同步进存档）。关闭则按钮不显示、也无法改名。改动后重开背包生效" />
+    <string id="str_smithmod_RepairStackedItemNames" text="修复装备名层叠" />
+    <string id="str_smithmod_RepairStackedItemNames_hint" text="重铸会把品质词反复套进名字（出现\&quot;传奇的传奇的传奇的XXX\&quot;）。点击后扫描背包与全队英雄装备，把重复的品质前缀剥掉、每个名字只留一层。需在战役存档内使用" />
+    <string id="str_smithmod_ShowBannerAndMiscCategories" text="装备制作·旗帜与杂项种类" />
+    <string id="str_smithmod_ShowBannerAndMiscCategories_hint" text="默认关闭（= 默认隐藏）：装备制作的种类弹窗只显示 9 项。开启后多出「旗帜」与「杂项」两项——旗帜可用材料制作（硬木+布+皮）；杂项是近战武器/投掷武器/坐骑，只能花第纳尔购买。改完重开一次种类弹窗即生效" />
+    <string id="str_smithmod_UnlockAllParts" text="解锁所有锻造配件" />
+    <string id="str_smithmod_UnlockAllParts_hint" text="点击后立即解锁游戏中所有锻造部件，需要进入战役存档后使用" />
+    <string id="str_smithmod_CheatNoStaminaCost" text="不消耗体力" />
+    <string id="str_smithmod_CheatNoStaminaCost_hint" text="开启后锻造/熔炼/精炼不消耗体力，批量和快捷键最大数量上限为100，默认关闭" />
+    <string id="str_smithmod_CheatNoMaterialCost" text="不消耗素材" />
+    <string id="str_smithmod_CheatNoMaterialCost_hint" text="开启后锻造/精炼不消耗任何材料，批量和快捷键最大数量上限为100，默认关闭" />
+    <string id="str_smithmod_FieldStaminaRecovery" text="野外恢复锻造体力" />
+    <string id="str_smithmod_FieldStaminaRecovery_hint" text="开启后，不在城镇等地时也会每小时恢复锻造体力，速度与上限跟城里完全一致；默认开启" />
+    <string id="str_smithmod_StaminaFullHint" text="体力恢复满提示" />
+    <string id="str_smithmod_StaminaFullHint_hint" text="开启后，你的锻造体力在野外恢复到满值时，屏幕左下角会绿色提示一次；默认开启" />
+    <string id="str_smithmod_UnlockPartScaleLimit" text="解锁锻造部件大小限制" />
+    <string id="str_smithmod_UnlockPartScaleLimit_hint" text="解锁部件大小滑块范围，可自定义最大缩放倍数，修改后需要重启游戏" />
+    <string id="str_smithmod_PartScaleMultiplier" text="大小限制倍数" />
+    <string id="str_smithmod_PartScaleMultiplier_hint" text="部件最大缩放倍数，默认2倍即200%，修改后需要重启游戏" />
+    <string id="str_smithmod_AllowShrinkToZero" text="允许缩小到0" />
+    <string id="str_smithmod_AllowShrinkToZero_hint" text="打开后允许部件缩小到0%，制作极小武器，需要重启游戏" />
+    <string id="str_smithmod_DebugLogMaster" text="调试日志总开关" />
+    <string id="str_smithmod_DebugLogMaster_hint" text="开启后才会输出下面的各类诊断日志；关闭时只保留错误日志与加载/卸载摘要。默认关闭" />
+    <string id="str_smithmod_DebugLogUiTrace" text="界面交互诊断输出" />
+    <string id="str_smithmod_DebugLogUiTrace_hint" text="输出各界面 Mixin 的详细流程日志（面板显隐、选中状态、缓存命中、快捷键响应等，需先开「调试日志总开关」）。默认关闭" />
+    <string id="str_smithmod_DebugLogVerbose" text="高频 Trace 日志" />
+    <string id="str_smithmod_DebugLogVerbose_hint" text="额外输出每次刷新/循环级的日志，排查刷屏问题时才开；会生成大量日志（需先开「调试日志总开关」与「界面交互诊断输出」）。默认关闭" />
+    <string id="str_smithmod_DebugDumpPrefabXml" text="导出 Prefab XML（Dumps）" />
+    <string id="str_smithmod_DebugDumpPrefabXml_hint" text="把所有被本 Mod 处理过的界面 Prefab 导出到 模组目录/Dumps/ 下，仅在排查 UI 问题时开启。默认关闭" />
+    <string id="str_smithmod_GameDebugMessages" text="游戏内调试提示" />
+    <string id="str_smithmod_GameDebugMessages_hint" text="是否显示游戏内的调试提示横幅（橙色文字）。默认开启；本项不受「调试日志总开关」影响" />
+    <string id="str_smithmod_group_ModuleSwitches" text="模块开关" />
+    <string id="str_smithmod_group_BatchOperations" text="批量操作" />
+    <string id="str_smithmod_group_ForgingHelpers" text="锻造辅助" />
+    <string id="str_smithmod_group_OrderFeatures" text="订单功能" />
+    <string id="str_smithmod_group_Cheats" text="作弊功能" />
+    <string id="str_smithmod_group_StaminaRecovery" text="体力恢复" />
+    <string id="str_smithmod_ShowItemCultureTooltip" text="装备/商店显示物品文化" />
+    <string id="str_smithmod_ShowItemCultureTooltip_hint" text="在装备/商店界面的物品悬浮说明里加一行该物品的所属文化。默认开启" />
+    <string id="str_smithmod_ShowPartCultureTooltip" text="配件显示文化" />
+    <string id="str_smithmod_ShowPartCultureTooltip_hint" text="在锻造配件的悬浮说明里加一行该配件的所属文化。默认开启" />
+    <string id="str_smithmod_group_CultureDisplay" text="文化显示" />
+    <string id="str_smithmod_group_SpecialFeatures" text="特殊功能" />
+    <string id="str_smithmod_group_DeveloperOptions" text="开发者选项" />
+    <!-- prefab XML 文本（引擎级 {=key}，渲染时按游戏语言查；英文原文写在代码里） -->
+    <string id="str_smithmod_ui_equipment_craft" text="装备制作" />
+    <string id="str_smithmod_ui_recast" text="重铸" />
+    <string id="str_smithmod_ui_equipment_list" text="装备列表" />
+    <string id="str_smithmod_ui_select_quality" text="选择重铸品质" />
+    <string id="str_smithmod_ui_confirm_recast" text="确认重铸" />
+    <string id="str_smithmod_ui_cancel" text="取消" />
+    <string id="str_smithmod_recast_maxall_title" text="一键全部升满" />
+    <string id="str_smithmod_equip_select_category" text="选择装备种类" />
+    <string id="str_smithmod_equip_gold_customize" text="使用第纳尔定制" />
+    <string id="str_smithmod_equip_difficulty" text="难度" />
+    <string id="str_smithmod_common_rename" text="重命名" />
+  </strings>
+</base>
