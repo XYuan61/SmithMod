@@ -11,25 +11,24 @@ using TaleWorlds.Library;
 namespace SmithMod
 {
     /// <summary>
-    /// 自动订单求解器：**边际模型 + 真值验证**（替代原来的「分帧穷举 + 贪心降级」两套）。
+    /// 自动订单求解器：**一阶边际模型 + 真值验证**。
     ///
-    /// 【为什么这样设计】
-    ///   1. 订单的「参考武器属性」就是订单模板原配件组合的属性 ⇒ **参考组合一定满足订单**
-    ///      ⇒ 解一定存在，算法的下限就是「回到参考组合」，不需要靠全量枚举来保证不漏。
-    ///   2. 订单要求只看若干属性（重量/长度/挥速/戳速/挥伤/戳伤），以参考组合为基准，
-    ///      **单槽替换一个配件带来的属性变化（Δ）** 可以用真值算出来；组合属性 ≈ 参考属性 + ΣΔ
-    ///      （一阶近似）⇒ 用这个模型筛选，避免每个组合都调一次 GenerateItem。
-    ///   3. 模型筛出的候选再用真值（GenerateItem + CheckItemMeetsOrder）验证 ⇒ 结果一定真满足。
-    ///   4. 搜索上界 = 「每槽已解锁候选的最高 tier 之和」（不能用参考组合 tier：它可能含未解锁配件）。
+    /// 【边界】
+    ///   1. 订单要求取自参考武器；求解器以参考组合为模型基准，基准属性必须能真值读出，否则报错返回且不改设计。
+    ///   2. 单槽替换的 Δ 用于近似筛选：组合属性 ≈ 基准 + ΣΔ。模型只做剪枝/排序，不穷尽真值空间。
+    ///   3. 搜索只对模型可达且预测满足的叶子做真值验证（GenerateItem + CheckItemMeetsOrder）；
+    ///      通过者才称为「真值满足候选」。模型漏剪或预算截断都可能漏掉其他可行解。
+    ///   4. 主目标 = 总 Tier 最小（固定有效槽数下等价于有效槽均值最小）；同总 Tier 时按各槽有效 Tier
+    ///      降序排列后的向量做字典序最小（先压低最高件，再压低次高件……）。这是搜索目标，不构成数学全局最优证明。
     ///
-    /// 【目标（字典序）】① 总 tier 最小；② 总 tier 相同时，各槽 tier 与其平均值之差的绝对值之和最小
-    ///   （配件等级更均衡）；③ 搜不到时回退：允许未解锁 ⇒ 参考组合，否则模型 gap 最小的已解锁组合。
+    /// 【两阶段锁件】阶段1 仅空件+已解锁；只有阶段1模型搜索在预算内跑完且未找到真值满足解、
+    ///   且 AutoOrderAllowLockedParts 显式为开时，阶段2才把每槽订单原参考件（未解锁且未重复）追加进候选副本再搜。
+    ///   禁锁模式只用阶段1候选，绝不回退到锁定参考件；预算截断或近似结果均不宣称全局最优。
     ///
-    /// 【伤害类型】模型里带「类型不匹配」预筛：某槽替换后挥击/戳击的伤害类型偏离订单要求 ⇒ 该候选该槽不可用，
-    ///   避免模型推荐"砍伤"blade 去交"钝伤"订单。
+    /// 【伤害类型】模型里带「类型不匹配」预筛：某槽替换后挥击/戳击的伤害类型偏离订单要求 ⇒ 该候选该槽不可用。
     ///
-    /// 【成本】预计算 = 每槽每候选 1 次 GenerateItem（4 槽剑类约 700 次，实测 ~65µs/次 ⇒ 约 45ms）；
-    ///   搜索是模型运算（微秒级）；验证最多 200 次。一单约 50ms 量级，同步完成、不分帧。
+    /// 【成本】预计算 = 阶段1每槽每候选 1 次 GenerateItem；搜索是模型运算；每阶段验证上限 MaxVerify=200、
+    ///   节点上限 500000。同步执行，不分帧。
     /// </summary>
     internal static class AutoCompleteOrderSolver
     {
@@ -43,7 +42,36 @@ namespace SmithMod
             public Dictionary<int, DamageTypes> Types = new Dictionary<int, DamageTypes>();
         }
 
-        /// <summary>求解并应用。返回 false = 连参考组合都拿不到（异常路径），调用方报错即可。</summary>
+        /// <summary>单个候选配件的预计算结果（按槽缓存，两个阶段共享，避免重复 GenerateItem）。</summary>
+        private sealed class CandidateStats
+        {
+            public int Tier;
+            public bool DeltaReady;                 // false = 真值预计算失败；true + 空 Delta = 与基准同件（Δ=0）
+            public Dictionary<int, float> Delta;    // DeltaReady=true 时非 null
+            public HashSet<int> TypeBad;            // 伤害类型预筛命中的属性键；null = 未命中
+        }
+
+        /// <summary>单个搜索阶段（阶段1 已解锁候选 / 阶段2 追加订单原参考件）的返回结果。</summary>
+        private sealed class PassResult
+        {
+            public int[] Best;              // 本阶段找到并通过真值验证的候选下标向量；null = 模型搜索未找到真值满足解（非全局最优证明）
+            public int BestTier;
+            public float BestGap = float.MaxValue;
+            public int[] BestGapCombo;      // 搜索可达叶中模型 gap 最小组合（仅近似兜底，非真值最接近证明）
+            public int Nodes;
+            public int VerifyCount;
+            public bool Truncated;
+            public string StopReason;
+        }
+
+        private sealed class CraftingPieceReferenceComparer : IEqualityComparer<CraftingPiece>
+        {
+            public static readonly CraftingPieceReferenceComparer Instance = new CraftingPieceReferenceComparer();
+            public bool Equals(CraftingPiece x, CraftingPiece y) { return ReferenceEquals(x, y); }
+            public int GetHashCode(CraftingPiece obj) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj); }
+        }
+
+        /// <summary>求解并应用。返回 false = 未应用设计（基准读取失败、无可用候选、候选校验失败或成品生成失败），调用方已收到错误提示。</summary>
         internal static bool Solve(WeaponDesignVM vm, CraftingTemplate template, Crafting crafting,
             WeaponDesign orderDesign, CraftingOrder order, List<int> validSlots,
             List<CraftingPiece>[] candidates, Dictionary<int, AutoCompleteOrderLogic.StatRequirement> requirements)
@@ -62,12 +90,21 @@ namespace SmithMod
             for (int i = 0; i < slotCount; i++)
                 basePieces[i] = orderDesign.UsedPieces[validSlots[i]].CraftingPiece;
 
+            // 锁件许可必须在任何应用之前读取；读取失败按关闭处理（fail-closed）。
+            bool allowLocked = false;
+            try
+            {
+                SmithModSettings settings = SmithModSettings.Instance;
+                allowLocked = settings != null && settings.AutoOrderAllowLockedParts;
+            }
+            catch { allowLocked = false; }
+
             ItemObject baseItem = AutoCompleteOrderLogic.GenerateTempItem(template, crafting, orderDesign, validSlots, basePieces, baseScales);
             StatBag baseBag = ReadStats(order, baseItem);
             if (baseBag == null)
             {
-                AutoCompleteOrderLogic.ShowDebug("[求解] 基准组合属性读取失败，直接应用参考组合");
-                AutoCompleteOrderLogic.ApplyDesign(vm, template, orderDesign.UsedPieces.Length, validSlots, basePieces, baseScales);
+                AutoCompleteOrderLogic.ShowDebug("[求解] 基准组合属性读取失败，未应用任何设计");
+                AutoCompleteOrderLogic.ShowError(ModText.Order_NoCombination);
                 return false;
             }
 
@@ -82,68 +119,193 @@ namespace SmithMod
             int[] reqTypes = new int[requirements.Count];
             requirements.Keys.CopyTo(reqTypes, 0);
 
-            // ---------- 2) 边际预计算：每槽每候选替换后的 Δ + 伤害类型是否被破坏 ----------
-            Dictionary<int, float>[][] deltas = new Dictionary<int, float>[slotCount][];
-            HashSet<int>[][] typeBad = new HashSet<int>[slotCount][];
+            // ---------- 2) 两阶段搜索：阶段1 只用空件+已解锁；阶段2 仅在阶段1模型搜索未找到且允许锁件时追加订单原参考件 ----------
+            // 禁锁模式任一槽无候选即无法生成有效组合：提示并保持当前 VM 不变。
+            if (!allowLocked)
+            {
+                for (int i = 0; i < slotCount; i++)
+                {
+                    if (candidates == null || candidates[i] == null || candidates[i].Count == 0)
+                    {
+                        AutoCompleteOrderLogic.ShowDebug(string.Format("[求解] 禁锁模式下槽{0}无已解锁候选，未应用任何设计", i));
+                        AutoCompleteOrderLogic.ShowError(ModText.Order_NoCombination);
+                        return false;
+                    }
+                }
+            }
+
+            var statsCache = new Dictionary<CraftingPiece, CandidateStats>[slotCount];
+            for (int i = 0; i < slotCount; i++)
+                statsCache[i] = new Dictionary<CraftingPiece, CandidateStats>(CraftingPieceReferenceComparer.Instance);
+            int precomputeTotal = 0;
+
+            PassResult pass1 = RunSearchPass(1, template, crafting, orderDesign, order,
+                validSlots, candidates, requirements, reqTypes, basePieces, baseScales, baseBag, statsCache, ref precomputeTotal);
+            AutoCompleteOrderLogic.ShowDebug(string.Format(
+                "[求解] 阶段1结果: 节点={0} 验证={1} 有真值解={2} 预算截断={3} 原因={4}",
+                pass1.Nodes, pass1.VerifyCount, pass1.Best != null, pass1.Truncated, pass1.StopReason ?? "无"));
+
+            PassResult chosenPass = pass1;
+            List<CraftingPiece>[] chosenCandidates = candidates;
+            List<CraftingPiece>[] phase2Candidates = null;
+            bool skippedStage2ByTruncation = false;
+            bool stage2Attempted = false;
+
+            if (pass1.Best == null)
+            {
+                if (pass1.Truncated)
+                {
+                    // 阶段1 因节点/验证预算截断：不能断言“已解锁件无法满足”，因此不进入第二阶段（锁件候选）；
+                    // 允许锁件时仍可回退参考组合；禁锁模式只走下方已解锁候选兜底/失败，并保留预算截断原因。
+                    skippedStage2ByTruncation = true;
+                }
+                else if (allowLocked)
+                {
+                    stage2Attempted = true;
+                    phase2Candidates = BuildLockedFallbackCandidates(candidates, basePieces);
+                    PassResult pass2 = RunSearchPass(2, template, crafting, orderDesign, order,
+                        validSlots, phase2Candidates, requirements, reqTypes, basePieces, baseScales, baseBag, statsCache, ref precomputeTotal);
+                    AutoCompleteOrderLogic.ShowDebug(string.Format(
+                        "[求解] 阶段2结果: 节点={0} 验证={1} 有真值解={2} 预算截断={3} 原因={4}",
+                        pass2.Nodes, pass2.VerifyCount, pass2.Best != null, pass2.Truncated, pass2.StopReason ?? "无"));
+                    chosenPass = pass2;
+                    chosenCandidates = phase2Candidates;
+                }
+            }
+
+            // ---------- 3) 结果：真值验证候选 / 兜底：只在最终应用一次，两个 pass 均无 VM/提示副作用 ----------
+            CraftingPiece[] finalPieces = null;
+            List<CraftingPiece>[] applyAllowedCandidates = chosenCandidates;
+            bool fromVerifiedCandidate = false;
+            if (chosenPass.Best != null)
+            {
+                fromVerifiedCandidate = true;
+                finalPieces = new CraftingPiece[slotCount];
+                for (int i = 0; i < slotCount; i++)
+                    finalPieces[i] = chosenCandidates[i][chosenPass.Best[i]];
+            }
+            else if (allowLocked)
+            {
+                finalPieces = basePieces;          // 允许含未解锁 ⇒ 参考组合兜底
+                if (!stage2Attempted)
+                {
+                    // 阶段1预算截断未跑阶段2：参考件可能不在阶段1池中；允许锁件时它属于允许的参考兜底候选池。
+                    applyAllowedCandidates = BuildLockedFallbackCandidates(candidates, basePieces);
+                }
+            }
+            else if (chosenPass.BestGapCombo != null)
+            {
+                finalPieces = new CraftingPiece[slotCount];   // 禁锁模式只允许阶段1候选：近似模型 gap 候选（非真值最接近证明）
+                for (int i = 0; i < slotCount; i++)
+                    finalPieces[i] = chosenCandidates[i][chosenPass.BestGapCombo[i]];
+            }
+            else
+            {
+                // 禁锁模式任一空候选/无 bestGap：绝不回退到 basePieces（可能含锁件）。
+                AutoCompleteOrderLogic.ShowDebug("[求解] 禁锁模式下模型搜索无可应用候选，未应用任何设计");
+                AutoCompleteOrderLogic.ShowError(ModText.Order_NoCombination);
+                return false;
+            }
+
+            int finalTier = 0;
+            for (int i = 0; i < slotCount; i++)
+                if (finalPieces[i] != null && !finalPieces[i].IsEmptyPiece) finalTier += finalPieces[i].PieceTier;
+
+            // 任何 ApplyDesign 之前：逐槽以 ReferenceEquals 校验最终件确实来自允许候选池（禁锁时只能是阶段1候选）。
+            for (int i = 0; i < slotCount; i++)
+            {
+                if (!IsPieceInCandidatePool(finalPieces[i], applyAllowedCandidates, i))
+                {
+                    AutoCompleteOrderLogic.ShowDebug(string.Format("[求解] 最终候选校验失败：槽{0}的配件不属于允许候选池，未应用任何设计", i));
+                    AutoCompleteOrderLogic.ShowError(ModText.Order_NoCombination);
+                    return false;
+                }
+            }
+
+            ItemObject finalItem = AutoCompleteOrderLogic.GenerateTempItem(template, crafting, orderDesign, validSlots, finalPieces, baseScales);
+            if (finalItem == null)
+            {
+                AutoCompleteOrderLogic.ShowDebug("[求解] 最终成品生成失败，未应用任何设计");
+                AutoCompleteOrderLogic.ShowError(ModText.Order_NoCombination);
+                return false;
+            }
+            bool meets = AutoCompleteOrderLogic.CheckItemMeetsOrder(order, finalItem, requirements, false);
+
+            string phaseState;
+            if (skippedStage2ByTruncation)
+            {
+                phaseState = "阶段1预算截断(跳过阶段2)";
+            }
+            else if (stage2Attempted)
+            {
+                phaseState = chosenPass.Best != null
+                    ? (chosenPass.Truncated ? "阶段1模型搜索未找到→阶段2找到解(预算截断)" : "阶段1模型搜索未找到→阶段2找到解")
+                    : (chosenPass.Truncated ? "阶段1模型搜索未找到→阶段2预算截断" : "阶段1模型搜索未找到→阶段2无真值满足解");
+            }
+            else if (chosenPass.Best != null)
+            {
+                phaseState = chosenPass.Truncated ? "阶段1找到解(预算截断)" : "阶段1找到解";
+            }
+            else if (!allowLocked)
+            {
+                phaseState = "阶段1模型搜索未找到(未允许锁件)";
+            }
+            else
+            {
+                phaseState = "阶段1模型搜索未找到";
+            }
+            string stopText = chosenPass.Truncated
+                ? (chosenPass.StopReason ?? "预算截断（模型搜索未完成，未证明最优）")
+                : "模型预算未截断";
+            string resultKind = fromVerifiedCandidate ? "真值验证候选" : (allowLocked ? "参考组合兜底" : "近似模型gap候选");
+
+            float averageTier = slotCount > 0 ? (float)finalTier / slotCount : 0f;
+            AutoCompleteOrderLogic.ShowDebug(string.Format(
+                "[求解] 模板={0} 槽={1} 预计算={2} 节点={3} 验证={4} 总Tier={5} 平均Tier={6:F2} 阶段={7} 停止原因={8} 耗时={9}ms 满足={10} 结果={11}",
+                template.StringId, slotCount, precomputeTotal, chosenPass.Nodes, chosenPass.VerifyCount,
+                finalTier, averageTier, phaseState, stopText, sw.ElapsedMilliseconds, meets, resultKind));
+
+            AutoCompleteOrderLogic.ShowOrderStatComparison(template, crafting, order, orderDesign, validSlots, finalPieces, baseScales, requirements);
+            AutoCompleteOrderLogic.ApplyDesign(vm, template, orderDesign.UsedPieces.Length, validSlots, finalPieces, baseScales);
+            AutoCompleteOrderLogic.ShowResultMessage(finalTier, meets, CountEmpty(finalPieces));
+            return true;
+        }
+
+        /// <summary>
+        /// 执行一个阶段的边际预计算 + 模型 DFS + 真值验证；无 VM/消息/应用副作用。
+        /// 阶段1 candidates 仅空件+已解锁；阶段2 调用方传入追加订单原参考件后的候选副本。
+        /// 每个阶段各自受 MaxVerify / MaxSearchNodes 限制；任一超限置 Truncated/StopReason。
+        /// </summary>
+        private static PassResult RunSearchPass(
+            int phase,
+            CraftingTemplate template, Crafting crafting, WeaponDesign orderDesign, CraftingOrder order,
+            List<int> validSlots, List<CraftingPiece>[] candidates,
+            Dictionary<int, AutoCompleteOrderLogic.StatRequirement> requirements, int[] reqTypes,
+            CraftingPiece[] basePieces, int[] baseScales, StatBag baseBag,
+            Dictionary<CraftingPiece, CandidateStats>[] statsCache, ref int precomputeTotal)
+        {
+            int slotCount = validSlots.Count;
+
+            // 候选预计算（按槽缓存；阶段2复用的已解锁候选不会重复 GenerateItem）
+            CandidateStats[][] stats = new CandidateStats[slotCount][];
             int[][] slotTiers = new int[slotCount][];
-            int precompute = 0;
             for (int i = 0; i < slotCount; i++)
             {
                 int n = candidates[i].Count;
-                deltas[i] = new Dictionary<int, float>[n];
-                typeBad[i] = new HashSet<int>[n];
+                stats[i] = new CandidateStats[n];
                 slotTiers[i] = new int[n];
                 for (int j = 0; j < n; j++)
                 {
                     CraftingPiece cand = candidates[i][j];
-                    slotTiers[i][j] = cand.IsEmptyPiece ? 0 : cand.PieceTier;
-                    if (ReferenceEquals(cand, basePieces[i]))
-                        continue;   // 与基准相同：Δ = 0（null 约定）、类型不变
-
-                    CraftingPiece[] trial = new CraftingPiece[slotCount];
-                    for (int k = 0; k < slotCount; k++)
-                        trial[k] = basePieces[k];
-                    trial[i] = cand;
-
-                    ItemObject item = AutoCompleteOrderLogic.GenerateTempItem(template, crafting, orderDesign, validSlots, trial, baseScales);
-                    StatBag bag = ReadStats(order, item);
-                    precompute++;
-                    if (bag == null)
-                        continue;
-
-                    Dictionary<int, float> d = new Dictionary<int, float>();
-                    for (int t = 0; t < reqTypes.Length; t++)
-                    {
-                        int type = reqTypes[t];
-                        float b, c;
-                        baseBag.Vals.TryGetValue(type, out b);
-                        bag.Vals.TryGetValue(type, out c);
-                        d[type] = c - b;
-                    }
-                    deltas[i][j] = d;
-
-                    // 伤害类型预筛：替换后挥击/戳击的类型偏离订单要求 ⇒ 该候选不可用
-                    HashSet<int> bad = null;
-                    for (int t = 0; t < reqTypes.Length; t++)
-                    {
-                        int type = reqTypes[t];
-                        if (type != 4 && type != 5) continue;
-                        DamageTypes reqDamage = requirements[type].DamageType;
-                        DamageTypes curDamage;
-                        if (!bag.Types.TryGetValue(type, out curDamage) || curDamage != reqDamage)
-                        {
-                            if (bad == null) bad = new HashSet<int>();
-                            bad.Add(type);
-                        }
-                    }
-                    typeBad[i][j] = bad;
+                    CandidateStats cs = GetOrComputeCandidateStats(i, cand, template, crafting, orderDesign, order,
+                        validSlots, basePieces, baseScales, baseBag, reqTypes, requirements, statsCache, ref precomputeTotal);
+                    stats[i][j] = cs;
+                    slotTiers[i][j] = cs != null ? cs.Tier : 0;
                 }
             }
 
-            // ---------- 3) 模型搜索（DFS；字典序：总 tier → 均衡偏差）----------
             int[] cur = new int[slotCount];
             int[] best = null;
-            // 上界：每槽已解锁候选的最高 tier 之和
             int tierUpper = 0;
             for (int i = 0; i < slotCount; i++)
             {
@@ -153,12 +315,12 @@ namespace SmithMod
                 tierUpper += maxT;
             }
             int bestTier = tierUpper + 1;
-            double bestDev = double.MaxValue;
             float bestGap = float.MaxValue;
             int[] bestGapCombo = null;
             int verifyCount = 0;
             int nodes = 0;
             bool stopped = false;
+            string stopReason = null;
 
             // 每个槽位的「对每个要求属性的最大正向改善 / 最小负向改善」（剩余上界剪枝）
             float[][] bestRemain = new float[slotCount][];
@@ -169,17 +331,19 @@ namespace SmithMod
                 {
                     int type = reqTypes[t];
                     bool lowerBetter = (type == 0);
-                    float bestVal = lowerBetter ? float.MaxValue : float.MinValue;
-                    for (int j = 0; j < deltas[i].Length; j++)
+                    // Δ=0（基准件）始终是一个可选改变量，必须并入乐观上界；
+                    // 生成失败的候选由 DeltaReady=false 排除，不能假装成零改变量。
+                    float bestVal = 0f;
+                    for (int j = 0; j < stats[i].Length; j++)
                     {
-                        Dictionary<int, float> d = deltas[i][j];
-                        if (d == null) continue;
+                        CandidateStats cs = stats[i][j];
+                        if (cs == null || !cs.DeltaReady || cs.Delta == null) continue;
                         float v;
-                        if (!d.TryGetValue(type, out v)) continue;
+                        if (!cs.Delta.TryGetValue(type, out v)) continue;
                         if (lowerBetter ? v < bestVal : v > bestVal)
                             bestVal = v;
                     }
-                    bestRemain[i][t] = (bestVal == float.MaxValue || bestVal == float.MinValue) ? 0f : bestVal;
+                    bestRemain[i][t] = bestVal;
                 }
             }
 
@@ -188,33 +352,40 @@ namespace SmithMod
             {
                 if (stopped) return;
                 nodes++;
-                if (nodes > MaxSearchNodes) { stopped = true; return; }
-                if (totalTier > bestTier) return;      // 已更差（同 tier 还要比均衡，不能提前剪）
+                if (nodes > MaxSearchNodes)
+                {
+                    stopReason = "阶段" + phase + "节点预算截断（模型搜索未完成，未证明最优）";
+                    stopped = true;
+                    return;
+                }
+                if (totalTier > bestTier) return;      // 已更差（同 tier 还要比降序 tier profile，不能提前剪）
 
                 if (slot == slotCount)
                 {
                     // 伤害类型预筛：任一槽的候选破坏了订单要求的伤害类型 ⇒ 不满足
                     for (int i = 0; i < slotCount; i++)
                     {
-                        if (typeBad[i][cur[i]] != null) return;
+                        CandidateStats chosen = stats[i][cur[i]];
+                        if (chosen != null && chosen.TypeBad != null) return;
                     }
 
-                    // 均衡度：各槽 tier 与平均值之差的绝对值之和
-                    float avg = slotCount > 0 ? (float)totalTier / slotCount : 0f;
-                    double dev = 0;
-                    for (int i = 0; i < slotCount; i++)
-                        dev += Math.Abs(slotTiers[i][cur[i]] - avg);
-
+                    // 总 Tier 固定时，按每件从高到低的 Tier 向量做次级字典序；
+                    // 先压低最高件，再压低第二高件……避免偏袒某个物理槽位。空槽 Tier=0。
                     float gap = ModelGap(model, reqTypes, requirements);
                     if (gap < bestGap)
                     {
                         bestGap = gap;
                         bestGapCombo = (int[])cur.Clone();
                     }
-                    bool better = totalTier < bestTier || (totalTier == bestTier && dev < bestDev - 0.0001);
+                    bool better = totalTier < bestTier || (totalTier == bestTier && IsLowerDescendingTierProfile(cur, best, slotTiers));
                     if (!better) return;
                     if (!ModelMeets(model, reqTypes, requirements)) return;
-                    if (verifyCount >= MaxVerify) { stopped = true; return; }
+                    if (verifyCount >= MaxVerify)
+                    {
+                        stopReason = "阶段" + phase + "验证预算截断（模型搜索未完成，未证明最优）";
+                        stopped = true;
+                        return;
+                    }
                     verifyCount++;
 
                     CraftingPiece[] pieces = new CraftingPiece[slotCount];
@@ -225,25 +396,26 @@ namespace SmithMod
                     {
                         best = (int[])cur.Clone();
                         bestTier = totalTier;
-                        bestDev = dev;
+                        // 只有真值验证通过才更新 best/bestTier；降序 tier profile 也只从该 best 读取比较。
                     }
                     return;
                 }
 
                 for (int j = 0; j < candidates[slot].Count; j++)
                 {
-                    int t = slotTiers[slot][j];
+                    CandidateStats cs = stats[slot][j];
+                    int t = cs != null ? cs.Tier : 0;
                     int nt = totalTier + t;
                     if (nt > bestTier) continue;
 
-                    Dictionary<int, float> d = deltas[slot][j];
+                    if (cs == null || !cs.DeltaReady) continue; // 真值预计算失败的候选不能当 Δ=0 参与搜索
                     float[] next = (float[])model.Clone();
-                    if (d != null)
+                    if (cs.Delta != null)
                     {
                         for (int k = 0; k < reqTypes.Length; k++)
                         {
                             float v;
-                            if (d.TryGetValue(reqTypes[k], out v))
+                            if (cs.Delta.TryGetValue(reqTypes[k], out v))
                                 next[k] += v;
                         }
                     }
@@ -266,50 +438,146 @@ namespace SmithMod
             }
             dfs(0, 0, model0);
 
-            // ---------- 4) 结果：最优解 / 兜底 ----------
-            CraftingPiece[] finalPieces;
-            if (best != null)
+            PassResult result = new PassResult();
+            result.Best = best;
+            result.BestTier = bestTier;
+            result.BestGap = bestGap;
+            result.BestGapCombo = bestGapCombo;
+            result.Nodes = nodes;
+            result.VerifyCount = verifyCount;
+            result.Truncated = stopped;
+            result.StopReason = stopReason;
+            return result;
+        }
+
+        /// <summary>取或计算某槽候选的边际预计算（按 CraftingPiece 引用共享到两阶段缓存）。</summary>
+        private static CandidateStats GetOrComputeCandidateStats(
+            int slot, CraftingPiece cand,
+            CraftingTemplate template, Crafting crafting, WeaponDesign orderDesign, CraftingOrder order,
+            List<int> validSlots, CraftingPiece[] basePieces, int[] baseScales, StatBag baseBag,
+            int[] reqTypes, Dictionary<int, AutoCompleteOrderLogic.StatRequirement> requirements,
+            Dictionary<CraftingPiece, CandidateStats>[] statsCache, ref int precomputeTotal)
+        {
+            if (cand == null) return new CandidateStats { Tier = 0, DeltaReady = false, Delta = null, TypeBad = null };
+            CandidateStats cached;
+            if (statsCache[slot].TryGetValue(cand, out cached)) return cached;
+
+            CandidateStats stats = new CandidateStats();
+            stats.Tier = cand.IsEmptyPiece ? 0 : cand.PieceTier;
+            stats.DeltaReady = false;
+            stats.Delta = null;
+            stats.TypeBad = null;
+            statsCache[slot][cand] = stats;
+
+            if (ReferenceEquals(cand, basePieces[slot]))
             {
-                finalPieces = new CraftingPiece[slotCount];
-                for (int i = 0; i < slotCount; i++)
-                    finalPieces[i] = candidates[i][best[i]];
-            }
-            else
-            {
-                bool allowLocked = true;
-                try { allowLocked = SmithModSettings.Instance.AutoOrderAllowLockedParts; } catch { }
-                if (allowLocked)
-                {
-                    finalPieces = basePieces;          // 允许含未解锁 ⇒ 回到参考组合（一定满足）
-                }
-                else if (bestGapCombo != null)
-                {
-                    finalPieces = new CraftingPiece[slotCount];   // 只允许已解锁 ⇒ 模型 gap 最小的组合
-                    for (int i = 0; i < slotCount; i++)
-                        finalPieces[i] = candidates[i][bestGapCombo[i]];
-                }
-                else
-                {
-                    finalPieces = basePieces;
-                }
+                stats.Delta = new Dictionary<int, float>(); // 已知 Δ=0；与“生成/属性读取失败”分开
+                stats.DeltaReady = true;
+                return stats;
             }
 
-            int finalTier = 0;
+            int slotCount = validSlots.Count;
+            CraftingPiece[] trial = new CraftingPiece[slotCount];
+            for (int k = 0; k < slotCount; k++)
+                trial[k] = basePieces[k];
+            trial[slot] = cand;
+
+            ItemObject item = AutoCompleteOrderLogic.GenerateTempItem(template, crafting, orderDesign, validSlots, trial, baseScales);
+            StatBag bag = ReadStats(order, item);
+            precomputeTotal++;
+            if (bag == null)
+                return stats; // DeltaReady=false：失败候选保持不可用，不能当 Δ=0
+
+            Dictionary<int, float> d = new Dictionary<int, float>();
+            for (int t = 0; t < reqTypes.Length; t++)
+            {
+                int type = reqTypes[t];
+                float b, c;
+                baseBag.Vals.TryGetValue(type, out b);
+                bag.Vals.TryGetValue(type, out c);
+                d[type] = c - b;
+            }
+            stats.Delta = d;
+            stats.DeltaReady = true;
+
+            // 伤害类型预筛：替换后挥击/戳击的类型偏离订单要求 ⇒ 该候选用 typeBad 记录
+            HashSet<int> bad = null;
+            for (int t = 0; t < reqTypes.Length; t++)
+            {
+                int type = reqTypes[t];
+                if (type != 4 && type != 5) continue;
+                DamageTypes reqDamage = requirements[type].DamageType;
+                DamageTypes curDamage;
+                if (!bag.Types.TryGetValue(type, out curDamage) || curDamage != reqDamage)
+                {
+                    if (bad == null) bad = new HashSet<int>();
+                    bad.Add(type);
+                }
+            }
+            stats.TypeBad = bad;
+            return stats;
+        }
+
+        /// <summary>
+        /// 阶段2候选副本：复制阶段1候选列表，逐槽补入订单原参考件（按 ReferenceEquals 去重，缺省/未解锁才追加），
+        /// 并按有效 Tier（空件=0）稳定排序（同 Tier 保持原顺序，新增参考件排在原同 Tier 之后）。
+        /// </summary>
+        private static List<CraftingPiece>[] BuildLockedFallbackCandidates(List<CraftingPiece>[] phase1Candidates, CraftingPiece[] basePieces)
+        {
+            int slotCount = phase1Candidates.Length;
+            List<CraftingPiece>[] result = new List<CraftingPiece>[slotCount];
             for (int i = 0; i < slotCount; i++)
-                if (finalPieces[i] != null && !finalPieces[i].IsEmptyPiece) finalTier += finalPieces[i].PieceTier;
+            {
+                List<CraftingPiece> list = new List<CraftingPiece>(phase1Candidates[i]);
+                CraftingPiece refPiece = basePieces[i];
+                if (refPiece != null)
+                {
+                    bool exists = false;
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        if (ReferenceEquals(list[k], refPiece))
+                        {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) list.Add(refPiece);
+                }
+                StableSortCandidatesByTier(list);
+                result[i] = list;
+            }
+            return result;
+        }
 
-            ItemObject finalItem = AutoCompleteOrderLogic.GenerateTempItem(template, crafting, orderDesign, validSlots, finalPieces, baseScales);
-            bool meets = finalItem != null && AutoCompleteOrderLogic.CheckItemMeetsOrder(order, finalItem, requirements, false);
+        private static int EffectiveCandidateTier(CraftingPiece piece)
+        {
+            if (piece == null) return 0;
+            return piece.IsEmptyPiece ? 0 : piece.PieceTier;
+        }
 
-            AutoCompleteOrderLogic.ShowDebug(string.Format(
-                "[求解] 模板={0} 槽={1} 预计算={2} 节点={3} 验证={4} 最优={5} 基准={6} 偏差={7:F2} 耗时={8}ms 满足={9}",
-                template.StringId, slotCount, precompute, nodes, verifyCount,
-                finalTier, baseTier, bestDev == double.MaxValue ? -1 : bestDev, sw.ElapsedMilliseconds, meets));
-
-            AutoCompleteOrderLogic.ShowOrderStatComparison(template, crafting, order, orderDesign, validSlots, finalPieces, baseScales, requirements);
-            AutoCompleteOrderLogic.ApplyDesign(vm, template, orderDesign.UsedPieces.Length, validSlots, finalPieces, baseScales);
-            AutoCompleteOrderLogic.ShowResultMessage(finalTier, meets, CountEmpty(finalPieces));
-            return true;
+        private static void StableSortCandidatesByTier(List<CraftingPiece> list)
+        {
+            for (int i = 1; i < list.Count; i++)
+            {
+                CraftingPiece item = list[i];
+                int itemTier = EffectiveCandidateTier(item);
+                int j = i - 1;
+                while (j >= 0 && EffectiveCandidateTier(list[j]) > itemTier)
+                {
+                    list[j + 1] = list[j];
+                    j--;
+                }
+                list[j + 1] = item;
+            }
+        }
+        /// <summary>以引用相等校验：piece 必须属于该槽允许候选池。</summary>
+        private static bool IsPieceInCandidatePool(CraftingPiece piece, List<CraftingPiece>[] pools, int slot)
+        {
+            if (piece == null || pools == null || slot < 0 || slot >= pools.Length || pools[slot] == null) return false;
+            List<CraftingPiece> pool = pools[slot];
+            for (int k = 0; k < pool.Count; k++)
+                if (ReferenceEquals(pool[k], piece)) return true;
+            return false;
         }
 
         private static int CountEmpty(CraftingPiece[] pieces)
@@ -318,6 +586,31 @@ namespace SmithMod
             for (int i = 0; i < pieces.Length; i++)
                 if (pieces[i] != null && pieces[i].IsEmptyPiece) c++;
             return c;
+        }
+
+        /// <summary>
+        /// 同总 Tier 下的次级比较：把 cur 与 best 各槽的有效 Tier（空槽 0）分别降序排列后做字典序比较。
+        /// 首个不同位置更小者为 true；best==null（尚无真值验证通过的解）一律 true；完全相同返回 false。
+        /// </summary>
+        private static bool IsLowerDescendingTierProfile(int[] cur, int[] best, int[][] slotTiers)
+        {
+            if (best == null) return true;
+            if (cur == null) return false;
+            int n = slotTiers.Length;
+            int[] curTiers = new int[n];
+            int[] bestTiers = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                curTiers[i] = (cur[i] >= 0 && cur[i] < slotTiers[i].Length) ? slotTiers[i][cur[i]] : 0;
+                bestTiers[i] = (best[i] >= 0 && best[i] < slotTiers[i].Length) ? slotTiers[i][best[i]] : 0;
+            }
+            Array.Sort(curTiers);
+            Array.Sort(bestTiers);
+            for (int i = n - 1; i >= 0; i--)
+            {
+                if (curTiers[i] != bestTiers[i]) return curTiers[i] < bestTiers[i];
+            }
+            return false;
         }
 
         /// <summary>读出一件物品的「订单要求属性」当前值 + 伤害类型（只收 IsValid 的项）。</summary>

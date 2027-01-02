@@ -119,6 +119,10 @@ namespace SmithMod
 
         // Recast
         private const string En_UI_Recast = "Recast";
+        private const string En_UI_RecastTarget = "Target";
+        private const string En_UI_RecastCivilian = "Civilian";
+        private const string En_UI_RecastBattle = "Battle";
+        private const string En_UI_RecastStealth = "Stealth";
         private const string En_UI_EquipmentList = "Equipment";
         private const string En_UI_SelectQuality = "Select Recast Quality";
         private const string En_UI_ConfirmRecast = "Confirm Recast";
@@ -149,6 +153,7 @@ namespace SmithMod
         // Auto-complete order
         private const string En_UI_AutoCompleteOrder = "Auto Complete";
         private const string En_UI_ShowLockedWeapons = "Show Locked";
+        private const string En_UI_ShowCraftedWeapons = "Show Crafted";
         private const string En_UI_BatchByTypeSmelt = "Batch by Type";
         private const string En_UI_EquipNoItem = "No item selected";
         private const string En_UI_EquipNotEnoughMaterial = "Not enough materials";
@@ -163,12 +168,12 @@ namespace SmithMod
         private const string En_Order_NoTemplate = "Cannot get current weapon template";
         private const string En_Order_TemplateInvalid = "Order weapon template is invalid";
         private const string En_Order_NoValidSlots = "Order template has no valid slots";
-        private const string En_Order_Complete = "Auto-equip complete, total part tier: {0}";
+        private const string En_Order_Complete = "Found a parts combination that meets the order; total part tier: {0} (global optimum not proven)";
         private const string En_Order_EmptySlots = "({0} empty slots)";
         private const string En_Order_ApplyFailed = "Failed to apply design: ";
         private const string En_Order_LowerBetter = "(lower is better)";
-        private const string En_Order_ClosestMatch = "No unlocked parts meet the order; selected the closest match (total part tier: {0})";
-        private const string En_Order_Calculating = "Calculating optimal part combination...";
+        private const string En_Order_ClosestMatch = "Order satisfaction not confirmed; applied an approximate/fallback candidate (total part tier: {0}; optimality not proven)";
+        private const string En_Order_Calculating = "Searching for parts that meet the order with an approximate model...";
         private const string En_Order_NoCombination = "No valid combination found";
 
         // Quality probability tooltip

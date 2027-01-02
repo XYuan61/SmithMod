@@ -1,4 +1,4 @@
-﻿using Bannerlord.UIExtenderEx.Attributes;
+using Bannerlord.UIExtenderEx.Attributes;
 using SmithMod.Data;
 using System;
 using TaleWorlds.Library;

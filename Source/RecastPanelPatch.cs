@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Xml;
 using Bannerlord.UIExtenderEx.Attributes;
 using Bannerlord.UIExtenderEx.Prefabs2;
@@ -234,7 +234,74 @@ namespace SmithMod
               </Children>
             </ButtonWidget>
 
-            <ListPanel WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" MarginTop=""48"" MarginBottom=""15"" MarginRight=""14"" StackLayout.LayoutMethod=""HorizontalLeftToRight"">
+            <!-- 重铸目标与装备集：仅重铸切换用，不挂兵种/锻造其它面板；沿用现有下拉框与选择按钮画刷 -->
+            <ListPanel Id=""RecastTargetBar"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""Fixed"" SuggestedHeight=""38"" VerticalAlignment=""Top"" MarginTop=""50"" MarginLeft=""12"" MarginRight=""14"" StackLayout.LayoutMethod=""HorizontalLeftToRight"">
+              <Children>
+                <TextWidget WidthSizePolicy=""CoverChildren"" HeightSizePolicy=""StretchToParent"" VerticalAlignment=""Center"" MarginLeft=""2"" MarginRight=""6"" Text=""目标"" Brush=""Crafting.WeaponType.Text"" Brush.FontSize=""20"" Brush.TextHorizontalAlignment=""Left"" Brush.TextVerticalAlignment=""Center"" />
+                <AnimatedDropdownWidget DataSource=""{RecastTargetOptions}"" Id=""RecastTargetDropdownParent"" WidthSizePolicy=""Fixed"" HeightSizePolicy=""CoverChildren"" SuggestedWidth=""176"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"" DropdownContainerWidget=""RecastTargetDropdownClipWidget\RecastTargetDropdownContainerWidget"" ListPanel=""RecastTargetDropdownClipWidget\RecastTargetDropdownContainerWidget\RecastTargetScrollablePanel\RecastTargetClipRect\RecastTargetSelectorList"" Button=""RecastTargetDropdownButtonContainer\RecastTargetDropdownButton"" CurrentSelectedIndex=""@SelectedIndex"" TextWidget=""RecastTargetDropdownButtonContainer\RecastTargetDropdownButton\RecastTargetSelectedTextWidget"" DropdownClipWidget=""RecastTargetDropdownClipWidget"" ScrollbarWidget=""RecastTargetDropdownClipWidget\RecastTargetDropdownContainerWidget\RecastTargetVerticalScrollbar"">
+                  <Children>
+                    <Widget Id=""RecastTargetDropdownButtonContainer"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""Fixed"" SuggestedHeight=""30"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"">
+                      <Children>
+                        <ButtonWidget Id=""RecastTargetDropdownButton"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" DoNotPassEventsToChildren=""true"" Brush=""Quest.Sorting.Dropdown.Center.Small"">
+                          <Children>
+                            <ScrollingRichTextWidget Id=""RecastTargetSelectedTextWidget"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" MarginLeft=""7"" MarginRight=""7"" PositionYOffset=""1"" Brush=""SPOptions.Dropdown.Center.Text"" IsAutoScrolling=""false"" ScrollOnHoverWidget=""..\..\RecastTargetDropdownButton"" />
+                          </Children>
+                        </ButtonWidget>
+                      </Children>
+                    </Widget>
+                    <Widget Id=""RecastTargetDropdownClipWidget"" WidthSizePolicy=""CoverChildren"" HeightSizePolicy=""Fixed"" ClipContents=""true"" WidgetToCopyHeightFrom=""RecastTargetDropdownContainerWidget\RecastTargetScrollablePanel"">
+                      <Children>
+                        <BrushWidget Id=""RecastTargetDropdownContainerWidget"" WidthSizePolicy=""Fixed"" HeightSizePolicy=""Fixed"" VerticalAlignment=""Bottom"" SuggestedWidth=""176"" SuggestedHeight=""300"" HorizontalAlignment=""Center"" Brush=""SPOptions.Dropdown.Extension"">
+                          <Children>
+                            <ScrollablePanel Id=""RecastTargetScrollablePanel"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""CoverChildren"" AutoHideScrollBars=""true"" ClipRect=""RecastTargetClipRect"" MarginBottom=""20"" VerticalAlignment=""Bottom"" InnerPanel=""RecastTargetClipRect\RecastTargetSelectorList"" MaxHeight=""275"" VerticalScrollbar=""..\RecastTargetVerticalScrollbar"">
+                              <Children>
+                                <Widget Id=""RecastTargetClipRect"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""CoverChildren"" ClipContents=""true"" MaxHeight=""275"">
+                                  <Children>
+                                    <ListPanel Id=""RecastTargetSelectorList"" DataSource=""{ItemList}"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""CoverChildren"" HorizontalAlignment=""Center"" StackLayout.LayoutMethod=""VerticalTopToBottom"">
+                                      <ItemTemplate>
+                                        <ButtonWidget Id=""RecastTargetDropdownItemButton"" DoNotUseCustomScale=""true"" DoNotPassEventsToChildren=""true"" WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""Fixed"" SuggestedHeight=""29"" MarginLeft=""10"" MarginRight=""10"" HorizontalAlignment=""Center"" VerticalAlignment=""Bottom"" ButtonType=""Radio"" UpdateChildrenStates=""true"" IsEnabled=""@CanBeSelected"" Brush=""Standard.DropdownItem.SoundBrush"">
+                                          <Children>
+                                            <ImageWidget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" MarginLeft=""5"" MarginRight=""5"" Brush=""Standard.DropdownItem"" />
+                                            <ScrollingRichTextWidget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" HorizontalAlignment=""Center"" MarginLeft=""7"" MarginRight=""7"" VerticalAlignment=""Center"" Brush=""SPOptions.Dropdown.Item.Text"" Text=""@StringItem"" IsAutoScrolling=""false"" ScrollOnHoverWidget=""..\..\RecastTargetDropdownItemButton"" />
+                                          </Children>
+                                        </ButtonWidget>
+                                      </ItemTemplate>
+                                    </ListPanel>
+                                  </Children>
+                                </Widget>
+                              </Children>
+                            </ScrollablePanel>
+                            <ScrollbarWidget Id=""RecastTargetVerticalScrollbar"" WidthSizePolicy=""Fixed"" HeightSizePolicy=""StretchToParent"" SuggestedWidth=""8"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"" MarginTop=""15"" MarginBottom=""15"" AlignmentAxis=""Vertical"" Handle=""RecastTargetVerticalScrollbarHandle"" IsVisible=""false"" MaxValue=""100"" MinValue=""0"">
+                              <Children>
+                                <Widget WidthSizePolicy=""Fixed"" HeightSizePolicy=""StretchToParent"" SuggestedWidth=""4"" HorizontalAlignment=""Center"" Sprite=""BlankWhiteSquare_9"" AlphaFactor=""0.2"" Color=""#5A4033FF"" />
+                                <ImageWidget Id=""RecastTargetVerticalScrollbarHandle"" WidthSizePolicy=""Fixed"" HeightSizePolicy=""Fixed"" SuggestedWidth=""8"" SuggestedHeight=""10"" HorizontalAlignment=""Center"" Brush=""FaceGen.Scrollbar.Handle"" />
+                              </Children>
+                            </ScrollbarWidget>
+                          </Children>
+                        </BrushWidget>
+                      </Children>
+                    </Widget>
+                  </Children>
+                </AnimatedDropdownWidget>
+                <ButtonWidget WidthSizePolicy=""Fixed"" HeightSizePolicy=""Fixed"" SuggestedWidth=""58"" SuggestedHeight=""32"" MarginLeft=""12"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"" Command.Click=""ExecuteSelectCivilianEquipmentSet"" IsSelected=""@IsCivilianEquipmentSetSelected"" Brush=""Crafting.Weapon.Type.Selection.Button"" DominantSelectedState=""true"" UpdateChildrenStates=""true"" DoNotPassEventsToChildren=""true"">
+                  <Children>
+                    <TextWidget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" Text=""平民"" Brush=""Crafting.WeaponType.Text"" Brush.FontSize=""18"" Brush.TextHorizontalAlignment=""Center"" Brush.TextVerticalAlignment=""Center"" />
+                  </Children>
+                </ButtonWidget>
+                <ButtonWidget WidthSizePolicy=""Fixed"" HeightSizePolicy=""Fixed"" SuggestedWidth=""58"" SuggestedHeight=""32"" MarginLeft=""6"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"" Command.Click=""ExecuteSelectBattleEquipmentSet"" IsSelected=""@IsBattleEquipmentSetSelected"" Brush=""Crafting.Weapon.Type.Selection.Button"" DominantSelectedState=""true"" UpdateChildrenStates=""true"" DoNotPassEventsToChildren=""true"">
+                  <Children>
+                    <TextWidget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" Text=""战斗"" Brush=""Crafting.WeaponType.Text"" Brush.FontSize=""18"" Brush.TextHorizontalAlignment=""Center"" Brush.TextVerticalAlignment=""Center"" />
+                  </Children>
+                </ButtonWidget>
+                <ButtonWidget WidthSizePolicy=""Fixed"" HeightSizePolicy=""Fixed"" SuggestedWidth=""58"" SuggestedHeight=""32"" MarginLeft=""6"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"" Command.Click=""ExecuteSelectStealthEquipmentSet"" IsEnabled=""@IsStealthEquipmentSetAvailable"" IsSelected=""@IsStealthEquipmentSetSelected"" Brush=""Crafting.Weapon.Type.Selection.Button"" DominantSelectedState=""true"" UpdateChildrenStates=""true"" DoNotPassEventsToChildren=""true"">
+                  <Children>
+                    <TextWidget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" Text=""潜行"" Brush=""Crafting.WeaponType.Text"" Brush.FontSize=""18"" Brush.TextHorizontalAlignment=""Center"" Brush.TextVerticalAlignment=""Center"" />
+                  </Children>
+                </ButtonWidget>
+              </Children>
+            </ListPanel>
+
+            <ListPanel WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" MarginTop=""94"" MarginBottom=""15"" MarginRight=""14"" StackLayout.LayoutMethod=""HorizontalLeftToRight"">
               <Children>
                 <ScrollablePanel WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""StretchToParent"" HorizontalAlignment=""Left"" VerticalAlignment=""Top"" MarginLeft=""5"" MarginTop=""5"" AutoHideScrollBars=""true"" ClipRect=""ClipRect"" InnerPanel=""ClipRect\RecastItemList"" VerticalScrollbar=""..\..\VerticalScrollbar"">
                   <Children>
@@ -314,7 +381,7 @@ namespace SmithMod
         <ListPanel WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""CoverChildren"" HorizontalAlignment=""Center"" MarginLeft=""20"" StackLayout.LayoutMethod=""VerticalBottomToTop"">
           <Children>
             <!--两个原生排序下拉框（等阶筛选靠左 + 价格排序靠右）-->
-            <Widget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""Fixed"" SuggestedHeight=""32"" HorizontalAlignment=""StretchToParent"" VerticalAlignment=""Center"" MarginLeft=""42"" MarginRight=""26"" MarginBottom=""8"">
+            <Widget WidthSizePolicy=""StretchToParent"" HeightSizePolicy=""Fixed"" SuggestedHeight=""32"" VerticalAlignment=""Center"" MarginLeft=""42"" MarginRight=""26"" MarginBottom=""8"">
               <Children>
                 <!--等阶筛选下拉框（靠左）-->
                 <AnimatedDropdownWidget DataSource=""{EquipmentTierFilterOptions}"" Id=""TierFilterDropdownParent"" WidthSizePolicy=""Fixed"" HeightSizePolicy=""CoverChildren"" SuggestedWidth=""130"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"" DropdownContainerWidget=""TierFilterDropdownClipWidget\TierFilterDropdownContainerWidget""  ListPanel=""TierFilterDropdownClipWidget\TierFilterDropdownContainerWidget\TierFilterScrollablePanel\TierFilterClipRect\TierFilterSelectorList"" Button=""TierFilterDropdownButtonContainer\TierFilterDropdownButton"" CurrentSelectedIndex=""@SelectedIndex"" TextWidget=""TierFilterDropdownButtonContainer\TierFilterDropdownButton\TierFilterSelectedTextWidget"" DropdownClipWidget=""TierFilterDropdownClipWidget"" ScrollbarWidget=""TierFilterDropdownClipWidget\TierFilterDropdownContainerWidget\TierFilterVerticalScrollbar"">

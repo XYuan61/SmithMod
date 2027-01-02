@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Reflection;
 using TaleWorlds.Core;
 using TaleWorlds.Core.ViewModelCollection;
@@ -25,6 +25,8 @@ namespace SmithMod.GUI.Mixins
         /// 该装备所在的装备槽位，重铸时用于替换
         /// </summary>
         public readonly EquipmentIndex EquipmentSlot;
+        /// <summary>本列表项所属的唯一 Resolver 结果（owner + set + Equipment）；写入前用于一致性核验。</summary>
+        public readonly RecastTarget Target;
 
         private bool _isSelected;
         private ItemImageIdentifierVM _icon;
@@ -104,11 +106,12 @@ namespace SmithMod.GUI.Mixins
             }
         }
 
-        public RecastItemVM(RecastVMMixin parent, EquipmentIndex slot, EquipmentElement equipmentElement)
+        public RecastItemVM(RecastVMMixin parent, EquipmentIndex slot, EquipmentElement equipmentElement, RecastTarget target)
         {
             _parent = parent;
             EquipmentSlot = slot;
             _equipmentElement = equipmentElement;
+            Target = target;
             IsSelected = false;
 
             ItemObject item = equipmentElement.Item;
@@ -127,6 +130,24 @@ namespace SmithMod.GUI.Mixins
             }
 
             QualityColor = GetQualityColor(quality);
+        }
+
+        /// <summary>是否属于同一份唯一 Resolver 结果（owner/set/Equipment 引用均一致）。</summary>
+        public bool MatchesTarget(RecastTarget target)
+        {
+            return Target.Owner != null
+                && ReferenceEquals(Target.Owner, target.Owner)
+                && Target.Set == target.Set
+                && ReferenceEquals(Target.Equipment, target.Equipment);
+        }
+
+        /// <summary>列表快照是否仍指向目标 Equipment 的该槽位：装备 Item 与品质 ItemModifier 引用都未变。</summary>
+        public bool MatchesEquipmentSlot(RecastTarget target)
+        {
+            if (!MatchesTarget(target) || target.Equipment == null) return false;
+            EquipmentElement current = target.Equipment[EquipmentSlot];
+            return ReferenceEquals(current.Item, _equipmentElement.Item)
+                && ReferenceEquals(current.ItemModifier, _equipmentElement.ItemModifier);
         }
 
         /// <summary>

@@ -35,6 +35,7 @@ namespace SmithMod.GUI.Mixins
         #endregion
 
         private bool _showLockedWeapons;
+        private bool _showCraftedWeapons = true;
 
         public SmeltingShowLockedMixin(SmeltingVM vm) : base(vm)
         {
@@ -64,6 +65,7 @@ namespace SmithMod.GUI.Mixins
                     try
                     {
                         ViewModel?.RefreshList();
+                        ViewModel?.RefreshValues();
                     }
                     catch (Exception ex)
                     {
@@ -82,14 +84,48 @@ namespace SmithMod.GUI.Mixins
             ShowLockedWeapons = !ShowLockedWeapons;
         }
 
+        /// <summary>
+        /// 是否显示玩家亲手打造的武器（IsCraftedByPlayer；默认显示，关闭后从熔炼列表隐藏）
+        /// </summary>
+        [DataSourceProperty]
+        public bool ShowCraftedWeapons
+        {
+            get => _showCraftedWeapons;
+            set
+            {
+                if (_showCraftedWeapons != value)
+                {
+                    _showCraftedWeapons = value;
+                    OnPropertyChanged(nameof(ShowCraftedWeapons));
+                    try
+                    {
+                        ViewModel?.RefreshList();
+                        ViewModel?.RefreshValues();
+                    }
+                    catch (Exception ex)
+                    {
+                        SmithModSubModule.LogError("刷新打造武器列表失败", ex);
+                    }
+                }
+            }
+        }
+
+        /// <summary>按钮点击命令：切换显示/隐藏玩家打造武器</summary>
+        [DataSourceMethod]
+        public void ExecuteToggleShowCrafted()
+        {
+            ShowCraftedWeapons = !ShowCraftedWeapons;
+        }
+
     }
 }
 
 namespace SmithMod.Patches
 {
     /// <summary>
-    /// SmeltingVM.RefreshList 后置补丁
-    /// 当"显示锁定武器"开关开启时，将锁定的锻造武器也加入熔炼列表
+    /// SmeltingVM.RefreshList 接管补丁：原生 RefreshList 始终包含锁定件，
+    /// 这里按「显示锁定武器」开关过滤（开=保留锁定件，关=只建未锁列表），并保持排序/选中/锁定图标；
+    /// 同时按「显示锻造武器」开关过滤 IsCraftedByPlayer 的玩家亲手打造武器。
     /// </summary>
     [HarmonyPatch(typeof(SmeltingVM), "RefreshList")]
     internal static class SmeltingRefreshListPatch
@@ -113,8 +149,13 @@ namespace SmithMod.Patches
         /// 置位后由 Prefix 消费并复位；调用方用 try/finally 保证不漏。
         /// </summary>
         internal static bool SuppressNextRefresh;
+        internal static bool IsRebuilding;
 
-        // Prefix：接管列表构建，跳过原生填充逻辑
+        // Prefix：接管列表构建。原生 SmeltingVM.RefreshList 不看锁定状态、始终显示锁定件，
+        // 所以不能在 ShowLockedWeapons=false 时 return true 放行原生；这里统一按开关过滤：
+        // 开=保留锁定件（isLocked 原样传 VM，锁定图标/回调照旧），关=只建未锁列表。
+        // 同时保持 SortController 绑定与当前排序状态，并按 Visual.Id 恢复选中；原选中项被过滤掉时
+        // 回落首个可见项/清空，避免悬空选中隐藏锁定件被后续熔炼路径误用。
         static bool Prefix(SmeltingVM __instance)
         {
             // 性能：中间态熔炼刷新（切装备制作的副产物）不需要列表内容
@@ -124,25 +165,18 @@ namespace SmithMod.Patches
                 return false;
             }
 
-            var mixin = SmeltingShowLockedMixin.GetInstance(__instance);
-            // 性能：「显示锁定武器」关闭时本补丁与原生 RefreshList 完全等价
-            // （原生也只加 IsCraftedWeapon，并自己恢复选中项）⇒ 走原生，
-            // 省掉 delegate 创建与每件物品的锁定 Id 字符串构建（实测该刷新 160ms）。
-            if (mixin == null || !mixin.ShowLockedWeapons)
-            {
-                return true;
-            }
-
             try
             {
                 var roster = _playerItemRosterField?.GetValue(__instance) as ItemRoster;
                 var lockedItemIDs = _lockedItemIDsField?.GetValue(__instance) as List<string>;
-                var list = __instance.SmeltableItemList;
-                if (list == null || roster == null || lockedItemIDs == null)
+                if (roster == null || lockedItemIDs == null)
                     return true; // 字段获取失败，走原生逻辑兜底
 
-                // 1. 手动清空全部列表（原生原本会Clear，我们接管）
-                list.Clear();
+                var list = new MBBindingList<SmeltingItemVM>();
+
+                var mixin = SmeltingShowLockedMixin.GetInstance(__instance);
+                bool showLockedWeapons = mixin != null && mixin.ShowLockedWeapons;
+                bool showCraftedWeapons = mixin == null || mixin.ShowCraftedWeapons;
 
                 // 构建原生回调委托
                 Action<SmeltingItemVM> onSelection = null;
@@ -150,12 +184,28 @@ namespace SmithMod.Patches
                 if (_onItemSelectionMethod != null)
                     onSelection = (Action<SmeltingItemVM>)Delegate.CreateDelegate(typeof(Action<SmeltingItemVM>), __instance, _onItemSelectionMethod);
                 if (_processLockItemMethod != null)
-                    onLockChange = (Action<SmeltingItemVM, bool>)Delegate.CreateDelegate(typeof(Action<SmeltingItemVM, bool>), __instance, _processLockItemMethod);
+                {
+                    onLockChange = (SmeltingItemVM item, bool isLocked) =>
+                    {
+                        if (IsRebuilding) return;
+                        try
+                        {
+                            _processLockItemMethod.Invoke(__instance, new object[] { item, isLocked });
+                            __instance.RefreshList();
+                            __instance.RefreshValues();
+                        }
+                        catch (Exception lex)
+                        {
+                            SmithModSubModule.LogError("刷新锁定武器按钮失败", lex);
+                        }
+                    };
+                }
 
-                // 记录刷新前的选中项，用于刷新后按Visual.Id重新选中（复刻原生逻辑）
                 var prevSelected = __instance.CurrentSelectedItem;
                 string prevVisualId = prevSelected?.Visual?.Id;
 
+                IsRebuilding = true;
+                list.Clear();
                 int count = roster.Count;
                 for (int i = 0; i < count; i++)
                 {
@@ -164,43 +214,71 @@ namespace SmithMod.Patches
                     ItemObject item = equipment.Item;
                     if (item == null || !item.IsCraftedWeapon)
                         continue;
+                    // 「打造武器」= 玩家亲手打造（IsCraftedByPlayer）；默认显示，关闭开关后隐藏。
+                    if (item.IsCraftedByPlayer && !showCraftedWeapons)
+                        continue;
 
                     string lockId = CampaignUIHelper.GetItemLockStringID(equipment);
                     bool isLocked = lockedItemIDs.Contains(lockId);
+                    if (isLocked && !showLockedWeapons)
+                        continue;
 
-                    SmeltingItemVM vm = null;
+                    SmeltingItemVM vm = new SmeltingItemVM(equipment, onSelection, onLockChange, isLocked, element.Amount);
+                    list.Add(vm);
+                }
+                IsRebuilding = false;
+                __instance.SmeltableItemList = list;
 
-                    // 分支1：未锁定锻造武器，永远加入（和原生一致）
-                    if (!isLocked)
+                // 保持排序控制器绑定与当前排序状态（原生 RefreshList 会重建列表并重绑）
+                try
+                {
+                    SmeltingSortControllerVM sort = __instance.SortController;
+                    if (sort != null)
                     {
-                        vm = new SmeltingItemVM(equipment, onSelection, onLockChange, false, element.Amount);
-                        list.Add(vm);
-                    }
-                    // 分支2：锁定锻造武器，仅开关开启时加入
-                    else if (mixin != null && mixin.ShowLockedWeapons)
-                    {
-                        vm = new SmeltingItemVM(equipment, onSelection, onLockChange, true, element.Amount);
-                        list.Add(vm);
-                    }
-
-                    // 复刻原生：刷新后按Visual.Id重新选中之前选中的物品
-                    if (vm != null && prevVisualId != null && vm.Visual != null && vm.Visual.Id == prevVisualId)
-                    {
-                        onSelection?.Invoke(vm);
+                        sort.SetListToControl(list);
+                        sort.SortByCurrentState();
                     }
                 }
+                catch (Exception sex)
+                {
+                    SmithModSubModule.LogError("接管RefreshList Prefix排序异常", sex);
+                }
 
-                // 复刻原生：列表为空时清空选中项，防止后续OnItemSelection(null)导致NRE
+                // 恢复选中：先按 Visual.Id 找原选中项；被过滤或已不存在则回落当前列表首个可见项。
+                SmeltingItemVM selected = null;
+                if (prevVisualId != null)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        SmeltingItemVM candidate = list[i];
+                        if (candidate != null && candidate.Visual != null && candidate.Visual.Id == prevVisualId)
+                        {
+                            selected = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (selected == null && prevSelected != null && list.Count > 0)
+                    selected = list[0];
+
                 if (list.Count == 0)
                 {
                     __instance.CurrentSelectedItem = null;
                 }
+                else if (selected != null)
+                {
+                    if (onSelection != null)
+                        onSelection(selected);
+                    else
+                        __instance.CurrentSelectedItem = selected;
+                }
 
-                // 已经完整重建列表，跳过原生RefreshList内部填充逻辑
+                // 已经完整重建列表，跳过原生 RefreshList 内部填充逻辑
                 return false;
             }
             catch (Exception ex)
             {
+                IsRebuilding = false;
                 SmithModSubModule.LogError("接管RefreshList Prefix异常", ex);
                 return true; // 报错兜底，执行原生逻辑
             }

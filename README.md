@@ -87,3 +87,12 @@ foreach ($v in 'v1.3.15','v1.4.5','v1.4.6','v1.4.7','v1.4.8','v1.5.7') {
 - B 站：https://space.bilibili.com/3493265775003723
 - 爱发电：https://ifdian.net/a/XYuan61
 - QQ 群：https://qm.qq.com/q/MXOFWuPisI
+
+## 元信息
+
+| 项 | 内容 |
+|---|---|
+| 作者 | 巴旦尼亚费奥纳总冠军（xyuan61）、小轩、小烬、小辕、小汐 |
+| 官网 slug | smith |
+| 当前版本 | v1.5.1 |
+| 许可 | MIT |

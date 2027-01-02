@@ -218,6 +218,10 @@ namespace SmithMod
         // ================================================================
 
         public static string UI_Recast => UseEnglish ? En_UI_Recast : "重铸";
+        public static string UI_RecastTarget => UseEnglish ? En_UI_RecastTarget : "目标";
+        public static string UI_RecastCivilian => UseEnglish ? En_UI_RecastCivilian : "平民";
+        public static string UI_RecastBattle => UseEnglish ? En_UI_RecastBattle : "战斗";
+        public static string UI_RecastStealth => UseEnglish ? En_UI_RecastStealth : "潜行";
         public static string UI_EquipmentList => UseEnglish ? En_UI_EquipmentList : "装备列表";
         public static string UI_SelectQuality => UseEnglish ? En_UI_SelectQuality : "选择重铸品质";
         public static string UI_ConfirmRecast => UseEnglish ? En_UI_ConfirmRecast : "确认重铸";
@@ -251,6 +255,7 @@ namespace SmithMod
 
         public static string UI_AutoCompleteOrder => UseEnglish ? En_UI_AutoCompleteOrder : "自动完成订单";
         public static string UI_ShowLockedWeapons => UseEnglish ? En_UI_ShowLockedWeapons : "显示锁定武器";
+        public static string UI_ShowCraftedWeapons => UseEnglish ? En_UI_ShowCraftedWeapons : "显示锻造武器";
         public static string UI_BatchByTypeSmelt => UseEnglish ? En_UI_BatchByTypeSmelt : "按种类批量";
         public static string UI_EquipNoItem => UseEnglish ? En_UI_EquipNoItem : "未选择物品";
         public static string UI_EquipNotEnoughMaterial => UseEnglish ? En_UI_EquipNotEnoughMaterial : "材料不足";
@@ -265,12 +270,12 @@ namespace SmithMod
         public static string Order_NoTemplate => UseEnglish ? En_Order_NoTemplate : "无法获取当前武器模板";
         public static string Order_TemplateInvalid => UseEnglish ? En_Order_TemplateInvalid : "订单武器模板无效";
         public static string Order_NoValidSlots => UseEnglish ? En_Order_NoValidSlots : "订单模板无有效槽位";
-        public static string Order_Complete => UseEnglish ? En_Order_Complete : "已自动配装完成，总配件等级：{0}";
+        public static string Order_Complete => UseEnglish ? En_Order_Complete : "已找到满足订单的配件组合，总配件等级：{0}（未证明全局最优）";
         public static string Order_EmptySlots => UseEnglish ? En_Order_EmptySlots : "（空槽位{0}个）";
         public static string Order_ApplyFailed => UseEnglish ? En_Order_ApplyFailed : "应用配装失败: ";
         public static string Order_LowerBetter => UseEnglish ? En_Order_LowerBetter : "(越低越好)";
-        public static string Order_ClosestMatch => UseEnglish ? En_Order_ClosestMatch : "已解锁配件无法满足订单，已选择最接近的组合（总配件等级：{0}）";
-        public static string Order_Calculating => UseEnglish ? En_Order_Calculating : "正在计算最优配件组合...";
+        public static string Order_ClosestMatch => UseEnglish ? En_Order_ClosestMatch : "未确认满足订单，已应用近似/兜底候选（总配件等级：{0}，未证明最优）";
+        public static string Order_Calculating => UseEnglish ? En_Order_Calculating : "正在用近似模型搜索满足订单的配件组合...";
         public static string Order_NoCombination => UseEnglish ? En_Order_NoCombination : "未找到任何可用组合";
 
         // ================================================================
@@ -590,6 +595,10 @@ namespace SmithMod
             xml = xml.Replace("使用第纳尔定制", Equip_GoldCustomizeLabel);
             xml = xml.Replace("装备列表", UI_EquipmentList);
             xml = xml.Replace("装备制作", UI_EquipmentCraft);
+            xml = xml.Replace("目标", UI_RecastTarget);
+            xml = xml.Replace("平民", UI_RecastCivilian);
+            xml = xml.Replace("战斗", UI_RecastBattle);
+            xml = xml.Replace("潜行", UI_RecastStealth);
             xml = xml.Replace("重铸", UI_Recast);
             xml = xml.Replace("取消", Common_Cancel);
             xml = xml.Replace("难度", Equip_DifficultyLabel);

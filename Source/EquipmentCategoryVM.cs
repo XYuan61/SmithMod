@@ -1,4 +1,4 @@
-﻿using TaleWorlds.Library;
+using TaleWorlds.Library;
 using Bannerlord.UIExtenderEx.Attributes;
 
 namespace SmithMod.GUI.Mixins

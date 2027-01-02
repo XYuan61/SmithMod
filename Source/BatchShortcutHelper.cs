@@ -1,4 +1,4 @@
-﻿using TaleWorlds.InputSystem;
+using TaleWorlds.InputSystem;
 
 namespace SmithMod.Utils
 {

@@ -13,9 +13,9 @@ using TaleWorlds.Localization;
 namespace SmithMod
 {
     /// <summary>
-    /// 一键完成订单：穷举所有配件组合，按总Tier从低到高检查，找到总Tier最低的满足组合。
-    /// 分帧执行，每帧最多检查5万个组合，避免卡顿。
-    /// 阶段1：仅已解锁配件；阶段2（兜底）：加入订单原配件或找缺口最小的组合。
+    /// 一键完成订单入口：收集订单参考属性/有效槽位，构建阶段1候选（空件 + 已解锁件），交给 AutoCompleteOrderSolver。
+    /// 求解器用一阶边际模型 + 真值验证；仅阶段1模型搜索在预算内跑完且未找到真值满足解、并显式允许锁件时，阶段2才追加订单原参考件再搜。
+    /// 模型为近似筛选，不承诺全局真值最优；最终只应用一次设计并给屏幕结果提示。
     /// </summary>
     public static class AutoCompleteOrderLogic
     {
@@ -113,13 +113,13 @@ namespace SmithMod
                 if (!op.IsEmptyPiece) initialTotalTier += op.PieceTier;
             }
 
-            // 构建候选（仅已解锁 + 空配件，按 Tier 升序）
+            // 构建阶段1候选：空配件 + 已解锁配件，按有效 Tier 稳定升序；订单原参考件由求解器阶段2按需追加
             List<CraftingPiece>[] unlockedCandidates = BuildUnlockedCandidates(template, behavior, orderDesign, validSlots);
 
             ShowDebug("===== 自动订单：边际模型求解 =====");
             InformationManager.DisplayMessage(new InformationMessage(ModText.Order_Calculating, Colors.Yellow));
 
-            // 新求解器（边际模型 + 真值验证），替代原分帧穷举 + 贪心降级
+            // 求解器（边际模型 + 真值验证 + 两阶段锁件策略）：候选/应用只由 Solver 一处落地
             return AutoCompleteOrderSolver.Solve(vm, template, crafting, orderDesign, order, validSlots,
                 unlockedCandidates, requirements);
         }
@@ -142,7 +142,7 @@ namespace SmithMod
             }
         }
 
-        /// <summary>完成/最接近的屏幕提示（求解器与旧路径共用）。</summary>
+        /// <summary>真值满足候选 / 未确认近似结果的屏幕提示（求解器与旧路径共用）。</summary>
         internal static void ShowResultMessage(int finalTotalTier, bool meets, int emptyCount)
         {
             if (meets)
@@ -195,14 +195,36 @@ namespace SmithMod
                 if (!behavior.IsOpened(piece, template)) continue;
                 result.Add(piece);
             }
-            result.Sort((a, b) => a.PieceTier.CompareTo(b.PieceTier));
+            StableSortPiecesByTier(result);
             return result;
         }
 
+        private static int GetEffectivePieceTier(CraftingPiece piece)
+        {
+            if (piece == null) return 0;
+            return piece.IsEmptyPiece ? 0 : piece.PieceTier;
+        }
+
+        /// <summary>按有效 Tier（空件=0）稳定升序排序：同 Tier 保持原顺序，保证候选下标可复现。</summary>
+        private static void StableSortPiecesByTier(List<CraftingPiece> pieces)
+        {
+            for (int i = 1; i < pieces.Count; i++)
+            {
+                CraftingPiece item = pieces[i];
+                int itemTier = GetEffectivePieceTier(item);
+                int j = i - 1;
+                while (j >= 0 && GetEffectivePieceTier(pieces[j]) > itemTier)
+                {
+                    pieces[j + 1] = pieces[j];
+                    j--;
+                }
+                pieces[j + 1] = item;
+            }
+        }
+
         /// <summary>
-        /// <summary>
-        /// <summary>
-        /// 构建阶段1候选列表：空配件 + 已解锁配件，按Tier升序。
+        /// 构建阶段1候选列表：空配件 + 已解锁配件，按有效 Tier（空件=0）稳定升序。
+        /// 第一阶段不加入锁定参考件；订单原参考件由求解器在允许锁件的第二阶段按需补入。
         /// </summary>
         private static List<CraftingPiece>[] BuildUnlockedCandidates(
             CraftingTemplate template, ICraftingCampaignBehavior behavior,
@@ -225,15 +247,7 @@ namespace SmithMod
                 foreach (CraftingPiece piece in GetUnlockedPiecesForSlot(template, behavior, pieceType))
                     candidates[i].Add(piece);
 
-                if (candidates[i].Count == 0)
-                    candidates[i].Add(orderPiece);
-
-                candidates[i].Sort((a, b) =>
-                {
-                    int ta = a.IsEmptyPiece ? 0 : a.PieceTier;
-                    int tb = b.IsEmptyPiece ? 0 : b.PieceTier;
-                    return ta.CompareTo(tb);
-                });
+                StableSortPiecesByTier(candidates[i]);
             }
             return candidates;
         }
@@ -465,7 +479,7 @@ namespace SmithMod
             DebugLog.Info($"[SmithMod][自动订单] {msg}");
         }
 
-        private static void ShowError(string msg)
+        internal static void ShowError(string msg)
         {
             InformationManager.DisplayMessage(new InformationMessage(msg, Colors.Red));
             DebugLog.Info($"[SmithMod] 一键订单失败: {msg}");

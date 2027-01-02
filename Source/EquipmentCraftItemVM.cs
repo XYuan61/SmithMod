@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using TaleWorlds.Core;
 using TaleWorlds.Core.ViewModelCollection;
 using TaleWorlds.Core.ViewModelCollection.ImageIdentifiers;

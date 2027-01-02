@@ -88,7 +88,7 @@ namespace SmithMod
 <ListPanel
     Id=""ShowLockedWeaponsRow""
     WidthSizePolicy=""Fixed""
-    SuggestedWidth=""176""
+    SuggestedWidth=""402""
     HeightSizePolicy=""Fixed""
     SuggestedHeight=""41""
     VerticalAlignment=""top""
@@ -135,9 +135,50 @@ namespace SmithMod
                      IsVisible=""@ShowLockedWeapons""/>
       </Children>
     </BrushWidget>
+    <ButtonWidget
+        Id=""ShowCraftedWeaponsButton""
+        WidthSizePolicy=""Fixed""
+        SuggestedWidth=""190""
+        HeightSizePolicy=""Fixed""
+        SuggestedHeight=""41""
+        MarginLeft=""10""
+        Brush=""Crafting.Order.CraftingModeButton""
+        Command.Click=""ExecuteToggleShowCrafted""
+        IsSelected=""@ShowCraftedWeapons""
+        DominantSelectedState=""true""
+        UpdateChildrenStates=""true""
+        DoNotPassEventsToChildren=""true"">
+      <Children>
+        <TextWidget
+          WidthSizePolicy=""StretchToParent""
+          HeightSizePolicy=""StretchToParent""
+          MarginTop=""5""
+          MarginBottom=""3""
+          Text=""显示锻造武器""
+          Brush=""Crafting.Mode.Selection.Text""
+          Brush.TextHorizontalAlignment=""Center""
+          Brush.TextVerticalAlignment=""Center""/>
+      </Children>
+    </ButtonWidget>
+    <BrushWidget
+        WidthSizePolicy=""Fixed""
+        SuggestedWidth=""20""
+        HeightSizePolicy=""Fixed""
+        SuggestedHeight=""20""
+        VerticalAlignment=""Center""
+        MarginLeft=""6""
+        Brush=""Crafting.Checkbox.Empty.Button"">
+      <Children>
+        <ImageWidget WidthSizePolicy=""StretchToParent""
+                     HeightSizePolicy=""StretchToParent""
+                     Brush=""Crafting.Checkbox.Full.Button""
+                     IsVisible=""@ShowCraftedWeapons""/>
+      </Children>
+    </BrushWidget>
   </Children>
 </ListPanel>";
                 buttonXml = buttonXml.Replace("显示锁定武器", ModText.UI_ShowLockedWeapons);
+                buttonXml = buttonXml.Replace("显示锻造武器", ModText.UI_ShowCraftedWeapons);
                 doc.LoadXml(buttonXml);
                 return doc;
             }

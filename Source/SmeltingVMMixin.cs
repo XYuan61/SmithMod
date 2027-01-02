@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using SmithMod;
@@ -240,6 +240,19 @@ namespace SmithMod.GUI.Mixins
             }
             DebugLog.Info($"[SmithMod][Mixin] 选中物品有效，堆叠数量: {ViewModel.CurrentSelectedItem.NumOfItems}");
 
+            // 原生 TrySmeltingSelectedItems 对锁定件会弹确认框；批量入口拦截了原生调用，
+            // 这里必须保持「锁定即保护」：当前选中为锁定件时拒绝批量（尤其不能落入下方 max<=1 直接熔炼路径）。
+            if (ViewModel.CurrentSelectedItem.IsLocked)
+            {
+                int lockedCount = ViewModel.CurrentSelectedItem.NumOfItems;
+                DebugLog.Info($"[SmithMod][Mixin] 当前选中为锁定件，跳过并拒绝批量熔炼；堆叠数量: {lockedCount}");
+                InformationManager.DisplayMessage(new InformationMessage(
+                    string.Format(ModText.Smelt_SkippedLocked, lockedCount), Colors.Red));
+                _currentCraftingHero = null;
+                IsBulkSmeltPanelVisible = false;
+                return;
+            }
+
             RefreshMaxSmeltQuantity();
             DebugLog.Info($"[SmithMod][Mixin] 计算后最大可熔炼数量: {_maxBulkSmeltQuantity}");
 
@@ -247,6 +260,12 @@ namespace SmithMod.GUI.Mixins
             if (_maxBulkSmeltQuantity <= 1)
             {
                 DebugLog.Info("[SmithMod][Mixin] 最大数量<=1，直接执行单次熔炼");
+                // 防御性兜底：上方已拦锁定选中；此处再确认一次，避免锁定件经反射 SmeltSelectedItems 无确认熔掉。
+                if (ViewModel.CurrentSelectedItem == null || ViewModel.CurrentSelectedItem.IsLocked)
+                {
+                    DebugLog.Info("[SmithMod][Mixin] 最大数量<=1 但选中为空或锁定，拒绝直接熔炼");
+                    return;
+                }
                 try
                 {
                     _isBulkSmelting = true;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -26,6 +26,13 @@ namespace SmithMod.GUI.Mixins
     [ViewModelMixin]
     internal class RecastVMMixin : BaseViewModelMixin<CraftingVM>
     {
+        /// <summary>重铸目标 NPC 下拉项：名称沿用原生 SelectorItemVM 绑定，Hero 供回调定位。</summary>
+        public sealed class RecastTargetSelectorItemVM : SelectorItemVM
+        {
+            public Hero Hero { get; private set; }
+            public RecastTargetSelectorItemVM(string name, Hero hero) : base(name) { Hero = hero; }
+        }
+
         #region 静态实例
         /// <summary>
         /// 当前重铸Mixin实例，供Harmony补丁调用
@@ -54,8 +61,6 @@ namespace SmithMod.GUI.Mixins
             && !Current.IsInEquipmentCraftMode
             && !Current.IsInRecastMode;
 
-        // 上一次刷新时的工匠，用于检测切换铁匠
-        private Hero _lastHero;
         #endregion
 
         #region 反射缓存
@@ -72,6 +77,13 @@ namespace SmithMod.GUI.Mixins
         private bool _isInRecastMode;
         private bool _isInEquipmentCraftMode;
         private RecastItemVM _selectedItem;
+        // 重铸目标（独立于原生铁匠 GetCurrentCraftingHero）：默认主角 + Battle 装备集；写入前统一经 RecastLogic.TryResolveRecastTarget 校验。
+        private Hero _recastTargetHero;
+        private RecastEquipmentSet _recastEquipmentSet = RecastEquipmentSet.Battle;
+        private readonly List<Hero> _recastTargetCandidates = new List<Hero>();
+        private SelectorVM<RecastTargetSelectorItemVM> _recastTargetOptions;
+        private bool _isRebuildingRecastTargetOptions;
+        private bool _recastResolveWasValid;
         // 装备制作：是否使用第纳尔定制（true=金币购买，false=材料锻造）
         private bool _useGoldCustomize = false; // 默认材料锻造模式（第纳尔定制需手动开启）
         // 装备制作：材料需求列表
@@ -1713,6 +1725,197 @@ namespace SmithMod.GUI.Mixins
         }
         #endregion
 
+        #region 重铸目标（NPC + 装备集）与唯一 Resolver
+
+        /// <summary>可选重铸目标（玩家主队现有、存活且当前装备集可安全写入的 Hero）；默认主角。</summary>
+        [DataSourceProperty]
+        public SelectorVM<RecastTargetSelectorItemVM> RecastTargetOptions
+        {
+            get => _recastTargetOptions;
+            set
+            {
+                if (_recastTargetOptions != value)
+                {
+                    _recastTargetOptions = value;
+                    OnPropertyChanged(nameof(RecastTargetOptions));
+                }
+            }
+        }
+
+        [DataSourceProperty]
+        public string RecastTargetName => _recastTargetHero != null && _recastTargetHero.Name != null
+            ? _recastTargetHero.Name.ToString() : string.Empty;
+
+        [DataSourceProperty]
+        public bool IsBattleEquipmentSetSelected => _recastEquipmentSet == RecastEquipmentSet.Battle;
+
+        [DataSourceProperty]
+        public bool IsCivilianEquipmentSetSelected => _recastEquipmentSet == RecastEquipmentSet.Civilian;
+
+        [DataSourceProperty]
+        public bool IsStealthEquipmentSetSelected => _recastEquipmentSet == RecastEquipmentSet.Stealth;
+
+        /// <summary>当前游戏版本是否支持潜行装备集；旧版无 Stealth API 时按钮禁用且命令拒绝。</summary>
+        [DataSourceProperty]
+        public bool IsStealthEquipmentSetAvailable => RecastLogic.IsEquipmentSetSupported(RecastEquipmentSet.Stealth);
+
+        [DataSourceMethod]
+        public void ExecuteSelectBattleEquipmentSet() { SelectRecastEquipmentSet(RecastEquipmentSet.Battle); }
+
+        [DataSourceMethod]
+        public void ExecuteSelectCivilianEquipmentSet() { SelectRecastEquipmentSet(RecastEquipmentSet.Civilian); }
+
+        [DataSourceMethod]
+        public void ExecuteSelectStealthEquipmentSet() { SelectRecastEquipmentSet(RecastEquipmentSet.Stealth); }
+
+        private void SelectRecastEquipmentSet(RecastEquipmentSet set)
+        {
+            if (!RecastLogic.IsEquipmentSetSupported(set))
+            {
+                DebugLog.Warn($"[SmithMod][重铸] 当前游戏版本不支持装备集 {set}，已忽略切换（保持 {_recastEquipmentSet}）");
+                NotifyRecastTargetProperties();
+                return;
+            }
+            if (_recastEquipmentSet == set) return;
+            _recastEquipmentSet = set;
+            ClearRecastTransientState();
+            RefreshRecastTargetOptions();
+            RefreshEquipmentList();
+            NotifyRecastTargetProperties();
+            DebugLog.Info($"[SmithMod][重铸] 切换目标装备集: {set}");
+        }
+
+        private void NotifyRecastTargetProperties()
+        {
+            OnPropertyChanged(nameof(RecastTargetName));
+            OnPropertyChanged(nameof(IsBattleEquipmentSetSelected));
+            OnPropertyChanged(nameof(IsCivilianEquipmentSetSelected));
+            OnPropertyChanged(nameof(IsStealthEquipmentSetSelected));
+            OnPropertyChanged(nameof(IsStealthEquipmentSetAvailable));
+        }
+
+        private void OnRecastTargetSelected(Hero picked)
+        {
+            if (picked == null || ReferenceEquals(picked, _recastTargetHero)) return;
+
+            // 下拉索引可能来自旧选项表：只接受当前候选表中仍存在、且此刻仍能通过唯一 Resolver 的英雄。
+            bool inCurrentCandidates = false;
+            for (int i = 0; i < _recastTargetCandidates.Count; i++)
+            {
+                if (ReferenceEquals(_recastTargetCandidates[i], picked)) { inCurrentCandidates = true; break; }
+            }
+            if (!inCurrentCandidates)
+            {
+                RefreshRecastTargetOptions();
+                return;
+            }
+
+            RecastTarget resolved;
+            if (!RecastLogic.TryResolveRecastTarget(picked, _recastEquipmentSet, out resolved))
+            {
+                DebugLog.Warn("[SmithMod][重铸] 所选目标已失效（离队/死亡/共享装备回退），保留当前有效目标并重建候选");
+                RefreshRecastTargetOptions();
+                return;
+            }
+
+            _recastTargetHero = resolved.Owner;
+            ClearRecastTransientState();
+            RefreshEquipmentList();
+            NotifyRecastTargetProperties();
+            DebugLog.Info($"[SmithMod][重铸] 切换重铸目标: {(picked.Name != null ? picked.Name.ToString() : "<null>")}");
+        }
+
+        private void RefreshRecastTargetOptions()
+        {
+            _isRebuildingRecastTargetOptions = true;
+            try
+            {
+                _recastTargetCandidates.Clear();
+                List<Hero> candidates = RecastLogic.GetRecastTargetCandidates(_recastEquipmentSet);
+                if (candidates != null)
+                    for (int i = 0; i < candidates.Count; i++) _recastTargetCandidates.Add(candidates[i]);
+
+                int selectedIndex = -1;
+                if (_recastTargetHero != null)
+                {
+                    for (int i = 0; i < _recastTargetCandidates.Count; i++)
+                    {
+                        if (ReferenceEquals(_recastTargetCandidates[i], _recastTargetHero))
+                        {
+                            selectedIndex = i;
+                            break;
+                        }
+                    }
+                }
+                if (selectedIndex < 0 && _recastTargetCandidates.Count > 0)
+                {
+                    Hero mainHero = Hero.MainHero;
+                    if (mainHero != null)
+                    {
+                        for (int i = 0; i < _recastTargetCandidates.Count; i++)
+                        {
+                            if (ReferenceEquals(_recastTargetCandidates[i], mainHero))
+                            {
+                                selectedIndex = i;
+                                break;
+                            }
+                        }
+                    }
+                    if (selectedIndex < 0) selectedIndex = 0;
+                    _recastTargetHero = _recastTargetCandidates[selectedIndex];
+                }
+                else if (_recastTargetCandidates.Count == 0)
+                {
+                    _recastTargetHero = null;
+                }
+
+                int initialIndex = selectedIndex < 0 ? 0 : selectedIndex;
+                var options = new SelectorVM<RecastTargetSelectorItemVM>(initialIndex, selector =>
+                {
+                    if (_isRebuildingRecastTargetOptions) return;
+                    if (selector == null || !ReferenceEquals(selector, _recastTargetOptions)) return;
+                    RecastTargetSelectorItemVM pickedItem = selector.SelectedItem as RecastTargetSelectorItemVM;
+                    if (pickedItem == null || pickedItem.Hero == null) return;
+                    OnRecastTargetSelected(pickedItem.Hero);
+                });
+                for (int i = 0; i < _recastTargetCandidates.Count; i++)
+                {
+                    Hero h = _recastTargetCandidates[i];
+                    string label = h != null && h.Name != null ? h.Name.ToString() : string.Empty;
+                    options.ItemList.Add(new RecastTargetSelectorItemVM(label, h));
+                }
+                options.HasSingleItem = options.ItemList.Count <= 1;
+                options.SelectedIndex = initialIndex;
+                RecastTargetOptions = options;
+                NotifyRecastTargetProperties();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error($"[SmithMod][重铸] 刷新目标列表异常: {ex.Message}\n{ex.StackTrace}");
+                _recastTargetCandidates.Clear();
+                _recastTargetHero = null;
+                RecastTargetOptions = null;
+                NotifyRecastTargetProperties();
+            }
+            finally
+            {
+                _isRebuildingRecastTargetOptions = false;
+            }
+        }
+
+        /// <summary>切换目标/装备集或离开模式时清理：SelectedItem、品质弹窗、待确认 MaxAll 计划。</summary>
+        private void ClearRecastTransientState()
+        {
+            IsQualitySelectPopupVisible = false;
+            QualityList.Clear();
+            SelectedQualityItem = null;
+            _pendingMaxAllPlan = null;
+            _pendingMaxAllCost = 0;
+            _pendingMaxAllTarget = default(RecastTarget);
+            SelectedItem = null;
+        }
+        #endregion
+
         /// <summary>
         /// 当前选中的装备
         /// </summary>
@@ -1847,6 +2050,9 @@ namespace SmithMod.GUI.Mixins
             Current = this;
             EquipmentList = new MBBindingList<RecastItemVM>();
             QualityList = new MBBindingList<RecastQualityItemVM>();
+            _recastEquipmentSet = RecastEquipmentSet.Battle;
+            _recastTargetHero = Hero.MainHero;
+            RefreshRecastTargetOptions();
             // 显式初始化默认关闭重铸模式，避免第一次进入按钮状态错误
             IsInRecastMode = false;
             DebugLog.Info("[SmithMod][Mixin] RecastVMMixin 实例化成功，装备列表已初始化");
@@ -1875,7 +2081,12 @@ namespace SmithMod.GUI.Mixins
                 // 关闭装备制作模式
                 IsInEquipmentCraftMode = false;
 
+                // 默认目标：主角 + Battle 装备集；不调用 CraftingVM.SetActiveCraftingHero，也不改原生铁匠
+                _recastEquipmentSet = RecastEquipmentSet.Battle;
+                _recastTargetHero = Hero.MainHero;
+                ClearRecastTransientState();
                 IsInRecastMode = true;
+                RefreshRecastTargetOptions();
                 RefreshEquipmentList();
 
                 // 刷新WeaponDesignVM，更新自动完成订单/保存配方按钮显隐性
@@ -1910,8 +2121,10 @@ namespace SmithMod.GUI.Mixins
                 // 立即关闭熔炼模式，隐藏熔炼界面（测试武器预览是否保持隐藏）
                 _setIsInSmeltingMode?.Invoke(ViewModel, new object[] { false });
 
-                // 关闭重铸模式
+                // 关闭重铸模式并清掉重铸的选中/品质弹窗/待确认计划
                 IsInRecastMode = false;
+                ClearRecastTransientState();
+                _recastResolveWasValid = false;
 
                 // 开启装备制作模式
                 IsInEquipmentCraftMode = true;
@@ -1971,7 +2184,8 @@ namespace SmithMod.GUI.Mixins
             {
                 IsInRecastMode = false;
                 EquipmentList.Clear();
-                SelectedItem = null;
+                ClearRecastTransientState();
+                _recastResolveWasValid = false;
                 // 主动通知原生主按钮刷新，解决时序问题导致的文字/状态不更新
                 var onPropChanged = typeof(TaleWorlds.Library.ViewModel).GetMethod("OnPropertyChanged", BindingFlags.Instance | BindingFlags.NonPublic);
                 onPropChanged?.Invoke(ViewModel, new object[] { nameof(CraftingVM.MainActionText) });
@@ -1996,49 +2210,80 @@ namespace SmithMod.GUI.Mixins
         }
 
         /// <summary>
-        /// 每帧检测，重铸模式下切换铁匠自动刷新列表
+        /// 每帧检测，重铸模式下校验当前目标/候选是否仍可写（独立于原生铁匠，失效即清理并刷新）
         /// </summary>
         public static void Tick()
         {
-            // 模块总闸：关闭时整段跳过（这一段只为「重铸模式下换铁匠刷新列表」服务）
+            // 模块总闸：关闭时整段跳过；重铸目标独立于原生铁匠，只检查当前目标/装备集是否仍可写
             if (!SmithModuleSwitches.RecastEnabled) return;
             if (Current == null || !Current.IsInRecastMode) return;
+            Current.CheckRecastTargetValidity();
+        }
 
-            Hero currentHero = RecastLogic.GetCurrentCraftingHero();
-            if (currentHero != Current._lastHero)
+        private void CheckRecastTargetValidity()
+        {
+            RecastTarget target;
+            bool valid = RecastLogic.TryResolveRecastTarget(_recastTargetHero, _recastEquipmentSet, out target);
+            if (valid)
             {
-                Current._lastHero = currentHero;
-                Current.RefreshEquipmentList();
+                _recastResolveWasValid = true;
+                // 当前目标仍有效时，若候选中有同伴已离队/死亡，只重建候选，不清当前选择。
+                if (HasStaleRecastTargetCandidate()) RefreshRecastTargetOptions();
+                return;
             }
+            if (!_recastResolveWasValid) return;
+            _recastResolveWasValid = false;
+            ClearRecastTransientState();
+            RefreshRecastTargetOptions();
+            RefreshEquipmentList();
+        }
+
+        /// <summary>候选缓存中是否已有英雄不再满足 Resolver（离队/死亡/失去真实装备引用）。</summary>
+        private bool HasStaleRecastTargetCandidate()
+        {
+            for (int i = 0; i < _recastTargetCandidates.Count; i++)
+            {
+                RecastTarget ignored;
+                if (!RecastLogic.TryResolveRecastTarget(_recastTargetCandidates[i], _recastEquipmentSet, out ignored)) return true;
+            }
+            return false;
         }
 
         /// <summary>
-        /// 刷新当前工匠的装备列表
+        /// 按当前重铸目标（owner + 装备集）经唯一 Resolver 刷新装备列表
         /// </summary>
         public void RefreshEquipmentList()
         {
             EquipmentList.Clear();
             SelectedItem = null;
 
-            Hero hero = RecastLogic.GetCurrentCraftingHero();
-            _lastHero = hero;
-
-            if (hero == null || hero.BattleEquipment == null)
+            // 列表只认唯一 Resolver 的结果（owner + set + 真实可写 Equipment），不直接读 Hero.*Equipment
+            RecastTarget target;
+            if (!RecastLogic.TryResolveRecastTarget(_recastTargetHero, _recastEquipmentSet, out target))
             {
+                _recastResolveWasValid = false;
+                ClearRecastTransientState();
+                OnPropertyChanged(nameof(EquipmentList));
+                OnPropertyChanged(nameof(CanMaxAll));
+                OnPropertyChanged(nameof(CanConfirmRecast));
+                OnPropertyChanged(nameof(IsRecastMainActionEnabled));
                 return;
             }
 
-            var equipment = RecastLogic.GetOrderedEquipment(hero);
+            _recastTargetHero = target.Owner;
+            _recastResolveWasValid = true;
+            var equipment = RecastLogic.GetOrderedEquipment(target.Equipment);
             foreach (var (slot, element) in equipment)
             {
                 if (element.Item != null)
                 {
-                    EquipmentList.Add(new RecastItemVM(this, slot, element));
+                    EquipmentList.Add(new RecastItemVM(this, slot, element, target));
                 }
             }
 
             OnPropertyChanged(nameof(EquipmentList));
             OnPropertyChanged(nameof(CanMaxAll));
+            OnPropertyChanged(nameof(IsRecastMainActionEnabled));
         }
 
         /// <summary>
@@ -2097,6 +2342,18 @@ namespace SmithMod.GUI.Mixins
                 InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + ModText.Recast_ButtonClicked, Colors.Yellow));
                 if (SelectedItem == null)
                 {
+                    InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + ModText.Recast_NoEquipment, Colors.Red));
+                    return;
+                }
+
+                // 列表项必须属于当前 Resolver 解析出的同一 owner + 装备集 + Equipment 引用；
+                // 目标死亡/离队/回退共享装备或切换后残留项一律拒绝并刷新。
+                RecastTarget target;
+                if (!RecastLogic.TryResolveRecastTarget(_recastTargetHero, _recastEquipmentSet, out target)
+                    || !SelectedItem.MatchesEquipmentSlot(target))
+                {
+                    ClearRecastTransientState();
+                    RefreshEquipmentList();
                     InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + ModText.Recast_NoEquipment, Colors.Red));
                     return;
                 }
@@ -2244,51 +2501,74 @@ namespace SmithMod.GUI.Mixins
         }
 
         /// <summary>
-        /// 确认重铸
+        /// 确认重铸：先校验目标与槽位原 Item/ItemModifier 身份，再扣费、写入、消费选择状态
         /// </summary>
         [DataSourceMethod]
         public void ExecuteConfirmRecast()
         {
-            if (SelectedQualityItem == null) return;
+            RecastQualityItemVM quality = SelectedQualityItem;
+            if (quality == null) return;
 
             try
             {
                 // 直接判断玩家金币，不依赖VM属性，100%拦截
-                if (Hero.MainHero == null || Hero.MainHero.Gold < SelectedQualityItem.Cost)
+                if (Hero.MainHero == null || Hero.MainHero.Gold < quality.Cost)
                 {
                     InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + ModText.Recast_NotEnoughGold, Colors.Red));
                     return;
                 }
                 // 当前品质不能重铸
-                if (SelectedQualityItem.IsCurrent)
+                if (quality.IsCurrent)
                 {
                     InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + ModText.Recast_AlreadyQuality, Colors.Yellow));
                     return;
                 }
 
-                Hero hero = RecastLogic.GetCurrentCraftingHero();
-                if (hero == null || hero.BattleEquipment == null) return;
+                RecastItemVM selected = SelectedItem;
+                if (selected == null) return;
 
-                if (SelectedItem == null) return;
+                // 写入前用同一唯一 Resolver 重新解析：owner/装备集/Equipment 引用必须与列表项快照一致。
+                RecastTarget target;
+                if (!RecastLogic.TryResolveRecastTarget(_recastTargetHero, _recastEquipmentSet, out target)
+                    || !ReferenceEquals(target.Owner, _recastTargetHero)
+                    || !selected.MatchesTarget(target))
+                {
+                    RejectStaleRecastSelection("目标/装备集/Equipment 已变化");
+                    return;
+                }
 
-                // 扣除第纳尔（统一走 ChangeHeroGold，带溢出保护；直接写 Gold 属性会绕过钳位逻辑）
-                Hero.MainHero.ChangeHeroGold(-SelectedQualityItem.Cost);
+                // 防陈旧/重复扣费：原槽位的 Item 与 ItemModifier 身份都必须仍是列表项快照里的那两个；
+                // 品质选项也必须属于同一件装备，否则扣费前拒绝并刷新，不写入、不扣钱。
+                EquipmentElement original = selected.EquipmentElement;
+                if (!selected.MatchesEquipmentSlot(target)
+                    || !ReferenceEquals(quality.PreviewElement.Item, original.Item))
+                {
+                    RejectStaleRecastSelection("原装备 Item/ItemModifier 已变化或品质选项不属于该装备");
+                    return;
+                }
+
+                int cost = quality.Cost;
+                EquipmentIndex slot = selected.EquipmentSlot;
+                EquipmentElement newElement = new EquipmentElement(original.Item, quality.ItemModifier, null);
+
+                // 校验全部通过后先消费选择与品质弹窗：任何重入或重复回调都拿不到可扣费的状态。
+                ClearRecastTransientState();
+
+                // 扣除第纳尔（统一走 ChangeHeroGold，带溢出保护；直接写 Gold 属性会绕过钳位逻辑）；付款人始终是主角
+                Hero.MainHero.ChangeHeroGold(-cost);
                 // 主动刷新金额显示
                 WeaponDesignValueMixin.RefreshPlayerGold();
 
                 // 替换装备品质，v1.4.6无耐久设定，第三个参数为额外物品
-                EquipmentElement oldElement = SelectedItem.EquipmentElement;
-                EquipmentElement newElement = new EquipmentElement(oldElement.Item, SelectedQualityItem.ItemModifier, null);
-                hero.BattleEquipment[SelectedItem.EquipmentSlot] = newElement;
+                target.Equipment[slot] = newElement;
                 // 玩家锻造武器在背包/装备栏显示的**就是 ItemObject.Name 本身**
                 //（EquipmentElement.GetModifiedItemName 对 IsCraftedByPlayer 直接 return Item.Name），
                 // 只换 modifier 不重写物品名 ⇒ 升品质后名字仍显示旧品质，与属性不符。
                 SyncCraftedItemNameWithQuality(newElement);
 
-                InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + string.Format(ModText.Recast_Success, SelectedQualityItem.Cost), Colors.Green));
+                InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + string.Format(ModText.Recast_Success, cost), Colors.Green));
 
-                // 关闭弹窗刷新列表
-                IsQualitySelectPopupVisible = false;
+                // 弹窗与选择已在上方清空，这里刷新列表即可
                 RefreshEquipmentList();
             }
             catch (Exception ex)
@@ -2296,6 +2576,14 @@ namespace SmithMod.GUI.Mixins
                 InformationManager.DisplayMessage(new InformationMessage("[SmithMod] " + ModText.Recast_Failed + ex.Message, Colors.Red));
                 DebugLog.Error($"[SmithMod][重铸] ExecuteConfirmRecast异常: {ex.Message}\n{ex.StackTrace}");
             }
+        }
+
+        /// <summary>确认前发现目标或槽位快照已陈旧：清理选择/品质弹窗/待确认计划并刷新，不扣费。</summary>
+        private void RejectStaleRecastSelection(string reason)
+        {
+            DebugLog.Warn($"[SmithMod][重铸] 已拒绝陈旧重铸确认（未扣费）：{reason}");
+            ClearRecastTransientState();
+            RefreshEquipmentList();
         }
 
         /// <summary>
@@ -2310,8 +2598,9 @@ namespace SmithMod.GUI.Mixins
         }
 
         #region 一键全部升满
-        private List<(EquipmentIndex slot, ItemObject item, ItemModifier modifier, int cost)> _pendingMaxAllPlan;
+        private List<(EquipmentIndex slot, ItemObject item, ItemModifier originalModifier, ItemModifier modifier, int cost)> _pendingMaxAllPlan;
         private int _pendingMaxAllCost;
+        private RecastTarget _pendingMaxAllTarget;
 
         /// <summary>是否存在可升至更高品质的装备（控制一键升满按钮可用状态）</summary>
         [DataSourceProperty]
@@ -2319,9 +2608,12 @@ namespace SmithMod.GUI.Mixins
         {
             get
             {
+                RecastTarget target;
+                if (!RecastLogic.TryResolveRecastTarget(_recastTargetHero, _recastEquipmentSet, out target)) return false;
                 foreach (RecastItemVM r in EquipmentList)
                 {
                     if (r == null || r.EquipmentElement.Item == null) continue;
+                    if (!r.MatchesEquipmentSlot(target)) return false;
                     ItemQuality cur = r.EquipmentElement.ItemModifier != null
                         ? r.EquipmentElement.ItemModifier.ItemQuality : ItemQuality.Common;
                     if (TryGetTopUpgrade(r.EquipmentElement.Item, out _, out ItemQuality maxQ, out _) && cur < maxQ)
@@ -2394,10 +2686,10 @@ namespace SmithMod.GUI.Mixins
             return qualityValue * 3 / 2;
         }
 
-        /// <summary>遍历当前铁匠装备，构建“非最高品质→升到最高”的计划并汇总总价；已满级/不可重铸的跳过</summary>
-        private List<(EquipmentIndex slot, ItemObject item, ItemModifier modifier, int cost)> BuildMaxAllPlan(out int totalCost)
+        /// <summary>遍历当前重铸目标的装备列表，构建“非最高品质→升到最高”的计划并汇总总价；已满级/不可重铸的跳过</summary>
+        private List<(EquipmentIndex slot, ItemObject item, ItemModifier originalModifier, ItemModifier modifier, int cost)> BuildMaxAllPlan(out int totalCost)
         {
-            var plan = new List<(EquipmentIndex, ItemObject, ItemModifier, int)>();
+            var plan = new List<(EquipmentIndex, ItemObject, ItemModifier, ItemModifier, int)>();
             totalCost = 0;
             foreach (RecastItemVM r in EquipmentList)
             {
@@ -2408,7 +2700,7 @@ namespace SmithMod.GUI.Mixins
                 if (!TryGetTopUpgrade(it, out _, out ItemQuality maxQ, out ItemModifier topMod)) continue;
                 if (cur >= maxQ) continue; // 已是最高等级（或更高）的除外
                 int cost = CalcUpgradeCost(it, topMod);
-                plan.Add((r.EquipmentSlot, it, topMod, cost));
+                plan.Add((r.EquipmentSlot, it, r.EquipmentElement.ItemModifier, topMod, cost));
                 totalCost += cost;
             }
             return plan;
@@ -2420,6 +2712,24 @@ namespace SmithMod.GUI.Mixins
         {
             try
             {
+                RecastTarget target;
+                if (!RecastLogic.TryResolveRecastTarget(_recastTargetHero, _recastEquipmentSet, out target))
+                {
+                    ClearRecastTransientState();
+                    RefreshEquipmentList();
+                    return;
+                }
+                // 列表项必须属于同一份 Resolver 结果，且快照 Item/ItemModifier 仍与目标 Equipment 槽位一致
+                foreach (RecastItemVM r in EquipmentList)
+                {
+                    if (r == null) continue;
+                    if (!r.MatchesEquipmentSlot(target))
+                    {
+                        ClearRecastTransientState();
+                        RefreshEquipmentList();
+                        return;
+                    }
+                }
                 int total;
                 var plan = BuildMaxAllPlan(out total);
                 if (plan.Count == 0)
@@ -2429,6 +2739,7 @@ namespace SmithMod.GUI.Mixins
                 }
                 _pendingMaxAllPlan = plan;
                 _pendingMaxAllCost = total;
+                _pendingMaxAllTarget = target;
                 int n = plan.Count;
                 InformationManager.ShowInquiry(new InquiryData(
                     ModText.Recast_MaxAllTitle,
@@ -2436,52 +2747,96 @@ namespace SmithMod.GUI.Mixins
                     true, true,
                     ModText.Common_OK, ModText.Common_Cancel,
                     ExecuteConfirmMaxAll,
-                    null));
+                    ExecuteCancelMaxAll));
             }
             catch (Exception ex)
             {
+                _pendingMaxAllPlan = null;
+                _pendingMaxAllCost = 0;
+                _pendingMaxAllTarget = default(RecastTarget);
                 DebugLog.Error("[SmithMod][重铸] 一键升满打开确认面板异常: " + ex.Message + "\n" + ex.StackTrace);
             }
         }
 
-        /// <summary>确认一键升满：二次校验金币→扣总价→逐槽替换为最高品质→刷新列表与金额</summary>
+        /// <summary>取消一键升满确认：作废待确认计划，旧回调之后无法扣费。</summary>
+        private void ExecuteCancelMaxAll()
+        {
+            _pendingMaxAllPlan = null;
+            _pendingMaxAllCost = 0;
+            _pendingMaxAllTarget = default(RecastTarget);
+        }
+
+        /// <summary>确认一键升满：消费计划→校验金币/目标/每槽原 Item 与 ItemModifier→扣总价→逐槽替换→刷新列表与金额</summary>
         private void ExecuteConfirmMaxAll()
         {
+            var plan = _pendingMaxAllPlan;
+            int totalCost = _pendingMaxAllCost;
+            RecastTarget pendingTarget = _pendingMaxAllTarget;
+            // 先消费待确认计划：确认回调即使重入/重复触发，第二次也拿不到计划，不会再次扣费。
+            _pendingMaxAllPlan = null;
+            _pendingMaxAllCost = 0;
+            _pendingMaxAllTarget = default(RecastTarget);
+            if (plan == null || plan.Count == 0) return;
             try
             {
-                if (_pendingMaxAllPlan == null || _pendingMaxAllPlan.Count == 0) return;
-                if (Hero.MainHero == null || Hero.MainHero.Gold < _pendingMaxAllCost)
+                if (Hero.MainHero == null || Hero.MainHero.Gold < totalCost)
                 {
                     InformationManager.DisplayMessage(new InformationMessage(ModText.Recast_MaxAllNoGold, Colors.Red));
                     return;
                 }
-                Hero hero = RecastLogic.GetCurrentCraftingHero();
-                if (hero == null || hero.BattleEquipment == null) return;
+                // 写入前重新 Resolver：待确认计划的 owner/set/Equipment 必须与当前解析结果完全一致（拒绝 dead/shared 回退）
+                RecastTarget target;
+                if (!RecastLogic.TryResolveRecastTarget(pendingTarget.Owner, pendingTarget.Set, out target)
+                    || !ReferenceEquals(target.Owner, pendingTarget.Owner)
+                    || target.Set != pendingTarget.Set
+                    || !ReferenceEquals(target.Equipment, pendingTarget.Equipment)
+                    || !ReferenceEquals(_recastTargetHero, target.Owner)
+                    || _recastEquipmentSet != target.Set)
+                {
+                    ClearRecastTransientState();
+                    RefreshEquipmentList();
+                    return;
+                }
+                // 防陈旧/重复扣费：每个计划槽位的 Item 与 ItemModifier 必须仍是下单时的原对象；任一不符整单作废、不扣费。
+                foreach (var p in plan)
+                {
+                    if (p.item == null)
+                    {
+                        ClearRecastTransientState();
+                        RefreshEquipmentList();
+                        return;
+                    }
+                    EquipmentElement current = target.Equipment[p.slot];
+                    if (!ReferenceEquals(current.Item, p.item)
+                        || !ReferenceEquals(current.ItemModifier, p.originalModifier))
+                    {
+                        DebugLog.Warn($"[SmithMod][重铸] 一键升满已取消：槽位 {p.slot} 的原装备或品质已变化（未扣费）");
+                        ClearRecastTransientState();
+                        RefreshEquipmentList();
+                        return;
+                    }
+                }
 
-                Hero.MainHero.ChangeHeroGold(-_pendingMaxAllCost);
+                Hero.MainHero.ChangeHeroGold(-totalCost);
                 int n = 0;
-                foreach (var p in _pendingMaxAllPlan)
+                foreach (var p in plan)
                 {
                     var upgraded = new EquipmentElement(p.item, p.modifier, null);
-                    hero.BattleEquipment[p.slot] = upgraded;
+                    target.Equipment[p.slot] = upgraded;
                     // 同 OnConfirmRecast：锻造武器必须同步物品名，否则品质与显示名不一致
                     SyncCraftedItemNameWithQuality(upgraded);
                     n++;
                 }
                 WeaponDesignValueMixin.RefreshPlayerGold();
+                ClearRecastTransientState();
                 RefreshEquipmentList();
                 InformationManager.DisplayMessage(new InformationMessage(
-                    string.Format(ModText.Recast_MaxAllDone, n, _pendingMaxAllCost), Colors.Green));
+                    string.Format(ModText.Recast_MaxAllDone, n, totalCost), Colors.Green));
             }
             catch (Exception ex)
             {
                 InformationManager.DisplayMessage(new InformationMessage(ModText.Recast_MaxAllFailed + ex.Message, Colors.Red));
                 DebugLog.Error("[SmithMod][重铸] 一键升满执行异常: " + ex.Message + "\n" + ex.StackTrace);
-            }
-            finally
-            {
-                _pendingMaxAllPlan = null;
-                _pendingMaxAllCost = 0;
             }
         }
         /// <summary>

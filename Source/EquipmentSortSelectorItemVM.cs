@@ -1,4 +1,4 @@
-﻿using TaleWorlds.Core.ViewModelCollection.Selector;
+using TaleWorlds.Core.ViewModelCollection.Selector;
 using TaleWorlds.Localization;
 
 namespace SmithMod.GUI.Mixins

@@ -2,7 +2,7 @@
 //  崩溃诊断（CrashDiag）—— 全工作区统一模板（v2 · 2026-10-19）
 //  ---------------------------------------------------------------------------------
 //  ⚠️ 这是**模板**，不是可直接编译的源文件。复制到某个 mod 时（或直接用
-//     统一模板生成脚本 生成）：
+//     `_工具\crashdiag-rollout\gen-per-mod.ps1` 生成）：
 //      1) 类名        SmithModCrashDiag        -> <Mod>CrashDiag      （例如 MountModCrashDiag）
 //      2) const string ModName            -> 该 mod 的显示名
 //      3) const string ModVersion         -> 与该项目 `ModVersion` **保持一致**
@@ -60,7 +60,7 @@ namespace SmithMod
     {
         // ── 由复制者改写的项 ───────────────────────────────────────────────
         private const string ModName = "SmithMod 锻造扩展";                 // 例如 "MountMod 骑兵增强"
-        private const string ModVersion = "1.5.0";           // 必须与该项目 ModVersion 一致
+        private const string ModVersion = "1.5.1";           // 必须与该项目 ModVersion 一致
         /// <summary>
         /// 模块 id（= 游戏里 <c>Modules\&lt;id&gt;\</c> 的文件夹名）。
         /// ⚠️ 它是「责任方」那行的**字面量来源** ⇒ 全工作区各 mod 写出的同一行完全相同。

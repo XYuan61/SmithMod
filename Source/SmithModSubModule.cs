@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Reflection;
 using TaleWorlds.CampaignSystem;
@@ -35,7 +35,7 @@ namespace SmithMod
         /// <summary>
         /// 模组版本号，用于日志追踪与问题排查
         /// </summary>
-        public const string ModVersion = "1.5.0";
+        public const string ModVersion = "1.5.1";
 
         /// <summary>
         /// Harmony 全局实例，供所有补丁类统一使用
@@ -376,8 +376,13 @@ namespace SmithMod
                 //    只有读档后扫一遍并写回字典，才能真正修好（详见 `ItemNameNormalizer` 的说明）。
                 try
                 {
-                    ItemNameNormalizer.ResetCache();
-                    CampaignEvents.OnGameLoadedEvent.AddNonSerializedListener(this, OnGameLoadedRepairItemNames);
+                    // Custom Battle 等非战役 Game 没有 Campaign.Current；
+                    // CampaignEvents 与 CampaignTime 都依赖它，缺失时跳过读档名修复注册即可。
+                    if (Campaign.Current != null)
+                    {
+                        ItemNameNormalizer.ResetCache();
+                        CampaignEvents.OnGameLoadedEvent.AddNonSerializedListener(this, OnGameLoadedRepairItemNames);
+                    }
                 }
                 catch (Exception exName)
                 {
